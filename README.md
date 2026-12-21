@@ -53,6 +53,20 @@ In the current demo, role context can be provided through the `role` query param
 5. Add map visualization and live telemetry ingestion
 6. Add alert delivery via email, SMS, or in-app notifications
 
+## EUDR compliance structures
+
+Tradelink models Regulation (EU) 2023/1115 (EUDR) alongside the batch-level compliance status. The structures live in `prisma/schema.prisma` and are surfaced at `/eudr` and `GET /api/eudr`:
+
+- `EudrOperatorProfile` — the organization's EUDR role, EORI and EU Information System registration, and the date the regulation applies to it
+- `CountryRiskBenchmark` — Article 29 country (or regional) risk levels
+- `ProductionPlot` and `BatchPlot` — plot geolocation as GeoJSON (point or polygon), the 31 Dec 2020 deforestation-free check, and legality, linked to suppliers and batches
+- `DueDiligenceStatement` and `DdsBatch` — Annex II statements with HS code, quantity, reference and verification numbers, upstream references, and amendment history
+- `EudrRiskAssessment` and `RiskMitigationMeasure` — Article 10 risk assessments and Article 11 mitigation
+- `ComplianceEvidence` — documents tied to a batch, plot or supplier
+- `Batch.eudrCommodity` / `hsCode` / `netMassKg` — whether a batch is in EUDR scope (null commodity means out of scope)
+
+Suppliers only see the EUDR records linked to their own batches.
+
 ## Copilot
 
 Tradelink now includes a role-aware Copilot scaffold:
@@ -70,15 +84,9 @@ Current implementation notes:
 - current responses are scaffolded and role-safe by design
 - future LLM integration should enforce strict role-based data boundaries and audit logging
 
-## Vercel + Railway deployment
+## Deployment
 
-Recommended hosting split:
-
-- **Vercel** → Next.js app, dashboards, Auth.js, API routes
-- **Railway** → PostgreSQL and later backend workers if needed
-- **R2/S3** → future document and evidence storage
-
-See `DEPLOYMENT.md` for the full setup and deployment workflow.
+Tradelink runs on Vercel with a Neon PostgreSQL database. See `DEPLOYMENT.md` for setup and for how schema changes reach production.
 
 ## Environment setup
 
@@ -87,9 +95,8 @@ Copy `.env.template` to `.env` locally and fill in the real values for your envi
 ## Run locally
 
 ```bash
-npm install
+npm ci
 cp .env.template .env
-npm run prisma:generate
 npm run prisma:migrate
 npm run prisma:seed
 npm run dev
@@ -99,12 +106,24 @@ The app now prefers database-backed reads through Prisma and falls back to mock 
 
 Auth.js is scaffolded with a credentials-based demo sign-in flow that can later be replaced with a real identity provider while preserving Tradelink's role model.
 
+## Checks
+
+CI runs these on every pull request:
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
 ## Planned API endpoints
 
 - `GET /api`
 - `GET /api/shipments`
 - `GET /api/shipments/:id`
 - `GET /api/batches`
+- `GET /api/eudr`
 - `GET /api/documents`
 - `GET /api/suppliers`
 - `POST /api/copilot`
