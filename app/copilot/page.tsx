@@ -4,8 +4,8 @@ import { requireRole } from "@/lib/auth";
 import { roleAccess } from "@/lib/access";
 import { getRoleCopilotConfig } from "@/lib/role-config";
 
-export default async function CopilotPage({ searchParams }: { searchParams?: { role?: string } }) {
-  const user = await requireRole(roleAccess.dashboard, searchParams?.role);
+export default async function CopilotPage() {
+  const user = await requireRole(roleAccess.copilot);
   const config = getRoleCopilotConfig(user);
 
   return (

@@ -35,15 +35,15 @@ Connect a Neon database to the Vercel project under **Storage**. The integration
 DATABASE_URL=
 DATABASE_URL_UNPOOLED=
 AUTH_SECRET=
-AUTH_URL=
+SETUP_CODE=
 NEXT_PUBLIC_APP_NAME=Tradelink
 ```
 
 ### Production values
 
 - `DATABASE_URL` and `DATABASE_URL_UNPOOLED` → set by the Neon integration
-- `AUTH_SECRET` → long random production secret
-- `AUTH_URL` → your Vercel app URL, e.g. `https://tradelink.vercel.app`
+- `AUTH_SECRET` → long random production secret. Every page fails without it. Changing it signs everyone out
+- `SETUP_CODE` → at least 16 random characters. Open `/setup` with it once to create the first Trademaster, then delete it
 
 ## 4. Database migrations
 
@@ -91,7 +91,7 @@ After deploy, verify:
 
 ## 7. Recommended next production steps
 
-1. Replace demo Auth.js credentials with real identity provider login
+1. Email invite and reset links automatically, or add SSO
 2. Add object storage for eBDL and compliance uploads
 3. Add audit logs for role actions and AI/copilot responses
 4. Give preview deployments a separate database

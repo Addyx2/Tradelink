@@ -4,9 +4,9 @@ import { requireRole } from "@/lib/auth";
 import { roleAccess } from "@/lib/access";
 import { listSuppliers } from "@/lib/queries";
 
-export default async function SuppliersPage({ searchParams }: { searchParams?: { role?: string } }) {
-  const user = await requireRole(roleAccess.suppliers, searchParams?.role);
-  const suppliers = await listSuppliers();
+export default async function SuppliersPage() {
+  const user = await requireRole(roleAccess.suppliers);
+  const suppliers = await listSuppliers(user);
 
   return (
     <DashboardShell user={user}>

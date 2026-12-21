@@ -134,12 +134,18 @@ model Organization {
   id                     String                  @id @default(cuid())
   name                   String
   slug                   String                  @unique
+  // Set on supplier and client organizations: the trading organization that invited them.
+  managedById            String?
+  managedBy              Organization?           @relation("ManagedOrganizations", fields: [managedById], references: [id], onDelete: Restrict)
+  partners               Organization[]          @relation("ManagedOrganizations")
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
   users                  User[]
-  shipments              Shipment[]
+  shipments              Shipment[]              @relation("ShipmentOwner")
+  clientShipments        Shipment[]              @relation("ShipmentClient")
   batches                Batch[]
-  suppliers              Supplier[]
+  suppliers              Supplier[]              @relation("SupplierOwner")
+  supplierAccount        Supplier?               @relation("SupplierAccount")
   documents              EbdlRecord[]
   incidents              Incident[]
   eudrProfile            EudrOperatorProfile?
@@ -153,7 +159,13 @@ model User {
   id             String       @id @default(cuid())
   email          String       @unique
   name           String
+  // scrypt hash from lib/password.ts. Null until the user sets a password from their invite link.
   password       String?
+  // Included in the session token. Incrementing it signs the user out everywhere.
+  sessionVersion Int          @default(0)
+  failedSignIns  Int          @default(0)
+  lockedUntil    DateTime?
+  disabledAt     DateTime?
   emailVerified  DateTime?
   image          String?
   role           UserRole     @default(CLIENT)
@@ -166,21 +178,24 @@ model User {
 }
 
 model Supplier {
-  id                 String               @id @default(cuid())
-  externalId         String
-  name               String
-  country            String
-  trustScore         Int                  @default(0)
-  activeBatches      Int                  @default(0)
-  compliancePassRate Int                  @default(0)
-  incidents          Int                  @default(0)
-  organizationId     String
-  organization       Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  batches            Batch[]
-  productionPlots    ProductionPlot[]
-  complianceEvidence ComplianceEvidence[]
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
+  id                    String               @id @default(cuid())
+  externalId            String
+  name                  String
+  country               String
+  trustScore            Int                  @default(0)
+  activeBatches         Int                  @default(0)
+  compliancePassRate    Int                  @default(0)
+  incidents             Int                  @default(0)
+  organizationId        String
+  organization          Organization         @relation("SupplierOwner", fields: [organizationId], references: [id], onDelete: Cascade)
+  // The organization whose users sign in as this supplier.
+  accountOrganizationId String?              @unique
+  accountOrganization   Organization?        @relation("SupplierAccount", fields: [accountOrganizationId], references: [id], onDelete: SetNull)
+  batches               Batch[]
+  productionPlots       ProductionPlot[]
+  complianceEvidence    ComplianceEvidence[]
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
 
   @@unique([organizationId, externalId])
 }
@@ -218,29 +233,33 @@ model Batch {
 }
 
 model Shipment {
-  id              String           @id @default(cuid())
-  externalId      String
-  route           String
-  origin          String
-  destination     String
-  eta             DateTime
-  status          ShipmentStatus
-  carrier         String
-  vehicle         String
-  telemetryHealth Int              @default(0)
-  riskScore       Int              @default(0)
-  organizationId  String
-  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  ebdlRecordId    String?
-  ebdlRecord      EbdlRecord?      @relation(fields: [ebdlRecordId], references: [id], onDelete: SetNull)
-  telemetryEvents TelemetryEvent[]
-  shipmentBatches ShipmentBatch[]
-  alerts          ShipmentAlert[]
-  incidents       Incident[]
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id                   String           @id @default(cuid())
+  externalId           String
+  route                String
+  origin               String
+  destination          String
+  eta                  DateTime
+  status               ShipmentStatus
+  carrier              String
+  vehicle              String
+  telemetryHealth      Int              @default(0)
+  riskScore            Int              @default(0)
+  organizationId       String
+  organization         Organization     @relation("ShipmentOwner", fields: [organizationId], references: [id], onDelete: Cascade)
+  // The client organization that can see this shipment.
+  clientOrganizationId String?
+  clientOrganization   Organization?    @relation("ShipmentClient", fields: [clientOrganizationId], references: [id], onDelete: SetNull)
+  ebdlRecordId         String?
+  ebdlRecord           EbdlRecord?      @relation(fields: [ebdlRecordId], references: [id], onDelete: SetNull)
+  telemetryEvents      TelemetryEvent[]
+  shipmentBatches      ShipmentBatch[]
+  alerts               ShipmentAlert[]
+  incidents            Incident[]
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
 
   @@unique([organizationId, externalId])
+  @@index([clientOrganizationId])
 }
 
 model ShipmentBatch {

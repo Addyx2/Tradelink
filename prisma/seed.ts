@@ -28,6 +28,7 @@ import {
   shipments,
   suppliers,
 } from "@/lib/data";
+import { hashPassword } from "@/lib/password";
 
 // HS headings for the in-scope demo commodities (Annex I).
 const batchEudrScope: Record<string, { commodity: EudrCommodity; hsCode: string; netMassKg: number }> = {
@@ -69,6 +70,8 @@ async function main() {
   await prisma.ebdlRecord.deleteMany();
   await prisma.supplier.deleteMany();
   await prisma.user.deleteMany();
+  await prisma.verificationToken.deleteMany();
+  await prisma.organization.deleteMany({ where: { managedById: { not: null } } });
   await prisma.organization.deleteMany();
 
   const organization = await prisma.organization.create({
@@ -78,37 +81,53 @@ async function main() {
     },
   });
 
+  const supplierOrganization = await prisma.organization.create({
+    data: { name: "Atlas Agro Forestry", slug: "atlas-agro-forestry", managedById: organization.id },
+  });
+  const clientOrganization = await prisma.organization.create({
+    data: { name: "North Atlantic Foods GmbH", slug: "north-atlantic-foods", managedById: organization.id },
+  });
+
+  // Without SEED_DEMO_PASSWORD, nobody can sign in to the demo accounts.
+  const demoPassword = process.env.SEED_DEMO_PASSWORD;
+  const password = demoPassword ? await hashPassword(demoPassword) : null;
+
   await prisma.user.createMany({
     data: [
       {
         name: "Ama Mensah",
         email: "ama@giants.earth",
+        password,
         role: UserRole.TRADEMASTER,
         organizationId: organization.id,
       },
       {
         name: "Jonas Ritter",
         email: "jonas@giants.earth",
+        password,
         role: UserRole.TRADE_OFFICER_COMPLIANCE,
         organizationId: organization.id,
       },
       {
         name: "Nadia Okoro",
         email: "nadia@giants.earth",
+        password,
         role: UserRole.TRADE_OFFICER_INSPECTION,
         organizationId: organization.id,
       },
       {
         name: "Kojo Supplier",
         email: "kojo@atlasagro.example",
+        password,
         role: UserRole.SUPPLIER,
-        organizationId: organization.id,
+        organizationId: supplierOrganization.id,
       },
       {
         name: "Elena Fischer",
         email: "elena@northatlanticfoods.example",
+        password,
         role: UserRole.CLIENT,
-        organizationId: organization.id,
+        organizationId: clientOrganization.id,
       },
     ],
   });
@@ -125,6 +144,7 @@ async function main() {
         compliancePassRate: supplier.compliancePassRate,
         incidents: supplier.incidents,
         organizationId: organization.id,
+        accountOrganizationId: supplier.id === "SUP-01" ? supplierOrganization.id : null,
       },
     });
 
@@ -190,6 +210,7 @@ async function main() {
         riskScore: shipment.riskScore,
         organizationId: organization.id,
         ebdlRecordId: documentMap.get(shipment.ebdlId),
+        clientOrganizationId: shipment.id === "SHP-1001" ? clientOrganization.id : null,
       },
     });
 

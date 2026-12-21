@@ -3,12 +3,11 @@ import { SectionHeader } from "@/components/section-header";
 import { ShipmentCard } from "@/components/shipment-card";
 import { requireRole } from "@/lib/auth";
 import { roleAccess } from "@/lib/access";
-import { getDashboardShipmentsForRole } from "@/lib/role-config";
 import { listShipments } from "@/lib/queries";
 
-export default async function ShipmentsPage({ searchParams }: { searchParams?: { role?: string } }) {
-  const user = await requireRole(roleAccess.shipments, searchParams?.role);
-  const shipments = getDashboardShipmentsForRole(user, await listShipments());
+export default async function ShipmentsPage() {
+  const user = await requireRole(roleAccess.shipments);
+  const shipments = await listShipments(user);
 
   return (
     <DashboardShell user={user}>
@@ -20,7 +19,7 @@ export default async function ShipmentsPage({ searchParams }: { searchParams?: {
         />
         <div className="space-y-4">
           {shipments.map((shipment) => (
-            <ShipmentCard key={shipment.id} shipment={shipment} role={user.role} />
+            <ShipmentCard key={shipment.id} shipment={shipment} />
           ))}
         </div>
       </div>

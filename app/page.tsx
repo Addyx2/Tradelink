@@ -1,30 +1,25 @@
+import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { MetricCard } from "@/components/metric-card";
-import { RoleLink } from "@/components/role-query-links";
 import { SectionHeader } from "@/components/section-header";
 import { ShipmentCard } from "@/components/shipment-card";
 import { TableCard } from "@/components/table-card";
 import { StatusBadge } from "@/components/status-badge";
 import { requireRole } from "@/lib/auth";
 import { roleAccess } from "@/lib/access";
-import { getDashboardBatchesForRole, getDashboardShipmentsForRole, getRoleDashboardConfig, getRoleMetrics } from "@/lib/role-config";
+import { getRoleDashboardConfig, getRoleMetrics } from "@/lib/role-config";
+import { calculateDashboardMetrics } from "@/lib/mappers";
+import { listBatches, listShipments } from "@/lib/queries";
 import { getRecommendedActions } from "@/lib/recommended-actions";
-import { listBatches, listDashboardMetrics, listShipments } from "@/lib/queries";
 
-export default async function HomePage({ searchParams }: { searchParams?: { role?: string } }) {
-  const user = await requireRole(roleAccess.dashboard, searchParams?.role);
-  const [metrics, shipments, batches] = await Promise.all([
-    listDashboardMetrics(),
-    listShipments(),
-    listBatches(),
-  ]);
+export default async function HomePage() {
+  const user = await requireRole(roleAccess.dashboard);
+  const [shipments, batches] = await Promise.all([listShipments(user), listBatches(user)]);
 
   const config = getRoleDashboardConfig(user);
-  const visibleShipments = getDashboardShipmentsForRole(user, shipments);
-  const visibleBatches = getDashboardBatchesForRole(user, batches);
-  const metricValues = getRoleMetrics(user, metrics, visibleShipments, visibleBatches);
-
-  const recommendedActions = getRecommendedActions(user.role, visibleShipments, visibleBatches);
+  const metricValues = getRoleMetrics(user, calculateDashboardMetrics(shipments, batches), shipments, batches);
+  const canOpenShipments = roleAccess.shipments.some((role) => role === user.role);
+  const recommendedActions = getRecommendedActions(user.role, shipments, batches);
 
   return (
     <DashboardShell user={user}>
@@ -44,15 +39,17 @@ export default async function HomePage({ searchParams }: { searchParams?: { role
         </section>
 
         <section className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-semibold text-slate-950">Priority shipments</h3>
-              <RoleLink href="/shipments" role={user.role} className="text-sm font-medium text-ocean hover:text-sky-900">View all</RoleLink>
+          {canOpenShipments ? (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xl font-semibold text-slate-950">Priority shipments</h3>
+                <Link href="/shipments" className="text-sm font-medium text-ocean hover:text-sky-900">View all</Link>
+              </div>
+              {shipments.map((shipment) => (
+                <ShipmentCard key={shipment.id} shipment={shipment} />
+              ))}
             </div>
-            {visibleShipments.map((shipment) => (
-              <ShipmentCard key={shipment.id} shipment={shipment} role={user.role} />
-            ))}
-          </div>
+          ) : null}
 
           <div className="space-y-6">
             <TableCard title={config.primaryTableTitle}>
@@ -65,7 +62,7 @@ export default async function HomePage({ searchParams }: { searchParams?: { role
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleBatches.map((batch) => (
+                  {batches.map((batch) => (
                     <tr key={batch.id} className="border-t border-slate-200">
                       <td className="px-5 py-4 font-medium text-slate-900">{batch.id}</td>
                       <td className="px-5 py-4 text-slate-600">{batch.commodity}</td>

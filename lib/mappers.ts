@@ -37,15 +37,7 @@ type PrismaBatch = {
   evidenceComplete: number;
   forestRisk: string;
   complianceStatus: string;
-  supplier: {
-    externalId: string;
-    name: string;
-    country: string;
-    trustScore: number;
-    activeBatches: number;
-    compliancePassRate: number;
-    incidents: number;
-  } | null;
+  supplier: { externalId: string; name: string; country: string } | null;
 };
 
 type PrismaTelemetryEvent = {
@@ -140,7 +132,10 @@ export function mapBatchRecord(record: PrismaBatch): BatchWithSupplier {
     complianceStatus: normalizeEnum<ComplianceStatus>(record.complianceStatus),
     evidenceComplete: record.evidenceComplete,
     coordinates: record.coordinates,
-    supplier: record.supplier ? mapSupplierRecord(record.supplier) : null,
+    // Trust scores and incidents stay on the suppliers page, which partners cannot open.
+    supplier: record.supplier
+      ? { id: record.supplier.externalId, name: record.supplier.name, country: record.supplier.country }
+      : null,
   };
 }
 

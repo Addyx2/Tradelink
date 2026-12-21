@@ -1,29 +1,33 @@
-import Link from "next/link";
+import { redirect } from "next/navigation";
+import { signInAction } from "@/app/sign-in/actions";
+import { AuthForm, Field } from "@/components/auth-form";
 import { SectionHeader } from "@/components/section-header";
-import { getAllDemoUsers } from "@/lib/auth";
-import { getRoleLabel } from "@/lib/role-config";
+import { getSession } from "@/lib/auth";
+import { getSafeRedirectPath } from "@/lib/form";
 
-export default function SignInPage() {
-  const users = getAllDemoUsers();
+export default async function SignInPage({ searchParams }: { searchParams: { callbackUrl?: string | string[]; passwordSet?: string } }) {
+  const callbackUrl = getSafeRedirectPath([searchParams.callbackUrl].flat()[0]);
+
+  if (await getSession()) {
+    redirect(callbackUrl);
+  }
 
   return (
-    <div className="mx-auto max-w-3xl py-10">
+    <div className="mx-auto max-w-md py-10">
       <SectionHeader
-        eyebrow="Authentication"
-        title="Sign in to Tradelink"
-        description="This scaffold uses demo personas today and is ready to be replaced with real authentication providers and server sessions."
+        eyebrow="Tradelink"
+        title="Sign in"
+        description={
+          searchParams.passwordSet
+            ? "Your password is saved. Sign in with it below."
+            : "Accounts are by invitation. If you need access or a new password, ask your Giants.earth Trademaster for a link."
+        }
       />
-
-      <div className="grid gap-4 md:grid-cols-2">
-        {users.map((user) => (
-          <Link key={user.id} href={`/?role=${user.role}`} className="card p-5 hover:border-slate-300">
-            <p className="text-sm text-slate-500">{getRoleLabel(user.role)}</p>
-            <h3 className="mt-2 text-lg font-semibold text-slate-950">{user.name}</h3>
-            <p className="mt-1 text-sm text-slate-600">{user.email}</p>
-            <p className="mt-1 text-sm text-slate-500">{user.organizationName}</p>
-          </Link>
-        ))}
-      </div>
+      <AuthForm action={signInAction} submitLabel="Sign in">
+        <input type="hidden" name="callbackUrl" value={callbackUrl} />
+        <Field label="Email" name="email" type="email" autoComplete="username" required />
+        <Field label="Password" name="password" type="password" autoComplete="current-password" required />
+      </AuthForm>
     </div>
   );
 }

@@ -4,9 +4,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { TableCard } from "@/components/table-card";
 import { requireRole } from "@/lib/auth";
 import { roleAccess } from "@/lib/access";
-import { getDashboardBatchesForRole } from "@/lib/role-config";
-import { getEudrOverview, listBatches } from "@/lib/queries";
-import type { EudrOverview } from "@/lib/types";
+import { getEudrOverview } from "@/lib/queries";
 
 function label(value: string) {
   return value.replaceAll("_", " ");
@@ -16,24 +14,9 @@ function checkLabel(value: boolean | null) {
   return value === null ? "not checked" : value ? "yes" : "no";
 }
 
-function scopeToBatches(overview: EudrOverview, batchIds: Set<string>): EudrOverview {
-  const plots = overview.plots.filter((plot) => plot.batchIds.some((id) => batchIds.has(id)));
-  const plotIds = new Set(plots.map((plot) => plot.id));
-  return {
-    statements: overview.statements.filter((statement) => statement.batchIds.some((id) => batchIds.has(id))),
-    plots,
-    riskAssessments: overview.riskAssessments.filter((assessment) => batchIds.has(assessment.batchId)),
-    evidence: overview.evidence.filter(
-      (item) => (item.batchId && batchIds.has(item.batchId)) || (item.plotId && plotIds.has(item.plotId)),
-    ),
-  };
-}
-
-export default async function EudrPage({ searchParams }: { searchParams?: { role?: string } }) {
-  const user = await requireRole(roleAccess.eudr, searchParams?.role);
-  const [allBatches, fullOverview] = await Promise.all([listBatches(), getEudrOverview()]);
-  const visibleBatchIds = new Set(getDashboardBatchesForRole(user, allBatches).map((batch) => batch.id));
-  const overview = user.role === "supplier" ? scopeToBatches(fullOverview, visibleBatchIds) : fullOverview;
+export default async function EudrPage() {
+  const user = await requireRole(roleAccess.eudr);
+  const overview = await getEudrOverview(user);
 
   return (
     <DashboardShell user={user}>

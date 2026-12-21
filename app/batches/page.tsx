@@ -4,12 +4,11 @@ import { StatusBadge } from "@/components/status-badge";
 import { TableCard } from "@/components/table-card";
 import { requireRole } from "@/lib/auth";
 import { roleAccess } from "@/lib/access";
-import { getDashboardBatchesForRole } from "@/lib/role-config";
 import { listBatches } from "@/lib/queries";
 
-export default async function BatchesPage({ searchParams }: { searchParams?: { role?: string } }) {
-  const user = await requireRole(roleAccess.batches, searchParams?.role);
-  const batches = getDashboardBatchesForRole(user, await listBatches());
+export default async function BatchesPage() {
+  const user = await requireRole(roleAccess.batches);
+  const batches = await listBatches(user);
 
   return (
     <DashboardShell user={user}>

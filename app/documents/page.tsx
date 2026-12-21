@@ -6,10 +6,9 @@ import { requireRole } from "@/lib/auth";
 import { roleAccess } from "@/lib/access";
 import { listDocuments } from "@/lib/queries";
 
-export default async function DocumentsPage({ searchParams }: { searchParams?: { role?: string } }) {
-  const user = await requireRole(roleAccess.documents, searchParams?.role);
-  const ebdlRecords = await listDocuments();
-  const visibleRecords = user.role === "client" ? ebdlRecords.filter((record) => record.status !== "awaiting_release") : ebdlRecords;
+export default async function DocumentsPage() {
+  const user = await requireRole(roleAccess.documents);
+  const ebdlRecords = await listDocuments(user);
 
   return (
     <DashboardShell user={user}>
@@ -34,7 +33,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams?: {
               </tr>
             </thead>
             <tbody>
-              {visibleRecords.map((record) => (
+              {ebdlRecords.map((record) => (
                 <tr key={record.id} className="border-t border-slate-200">
                   <td className="px-5 py-4 font-medium text-slate-950">{record.id}</td>
                   <td className="px-5 py-4 text-slate-600">{record.shipper}</td>
