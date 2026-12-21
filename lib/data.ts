@@ -1,4 +1,4 @@
-import { Batch, EbdlRecord, Shipment, Supplier } from "@/lib/types";
+import type { Batch, ComplianceEvidence, DueDiligenceStatement, EbdlRecord, EudrRiskAssessment, ProductionPlot, Shipment, Supplier } from "@/lib/types";
 
 export const suppliers: Supplier[] = [
   {
@@ -219,3 +219,152 @@ export const getBatchById = (id: string) => batches.find((batch) => batch.id ===
 export const getShipmentById = (id: string) => shipments.find((shipment) => shipment.id === id);
 export const getSupplierById = (id: string) => suppliers.find((supplier) => supplier.id === id);
 export const getEbdlById = (id: string) => ebdlRecords.find((record) => record.id === id);
+
+// ---------------------------------------------------------------------------
+// EUDR demo data. Shea (BAT-2402) is not an EUDR relevant commodity, so it has
+// no plots or statements here.
+// ---------------------------------------------------------------------------
+
+export const productionPlots: ProductionPlot[] = [
+  {
+    id: "PLT-GH-0107",
+    name: "Asankragwa cocoa farm 7",
+    countryCode: "GH",
+    region: "Western",
+    geometryType: "polygon",
+    geojson: {
+      type: "Polygon",
+      coordinates: [[
+        [-2.312415, 5.801234],
+        [-2.309872, 5.801301],
+        [-2.309801, 5.798855],
+        [-2.312390, 5.798790],
+        [-2.312415, 5.801234],
+      ]],
+    },
+    areaHectares: 7.6,
+    commodity: "cocoa",
+    deforestationFree: true,
+    legalityVerified: true,
+    supplierId: "SUP-01",
+    batchIds: ["BAT-2401"],
+  },
+  {
+    id: "PLT-GH-0112",
+    name: "Asankragwa cocoa farm 12",
+    countryCode: "GH",
+    region: "Western",
+    geometryType: "point",
+    geojson: { type: "Point", coordinates: [-2.301118, 5.795402] },
+    areaHectares: 2.9,
+    commodity: "cocoa",
+    deforestationFree: true,
+    legalityVerified: true,
+    supplierId: "SUP-01",
+    batchIds: ["BAT-2401"],
+  },
+  {
+    id: "PLT-BR-0441",
+    name: "Seringal Rio Preto",
+    countryCode: "BR",
+    region: "Amazonas",
+    geometryType: "polygon",
+    geojson: {
+      type: "Polygon",
+      coordinates: [[
+        [-60.031420, -3.112480],
+        [-60.018230, -3.112510],
+        [-60.018190, -3.125770],
+        [-60.031390, -3.125740],
+        [-60.031420, -3.112480],
+      ]],
+    },
+    areaHectares: 214.3,
+    commodity: "rubber",
+    deforestationFree: null,
+    legalityVerified: false,
+    supplierId: "SUP-03",
+    batchIds: ["BAT-2403"],
+  },
+];
+
+export const riskAssessments: EudrRiskAssessment[] = [
+  {
+    id: "RA-2401",
+    batchId: "BAT-2401",
+    countryRisk: "standard",
+    criteria: {
+      deforestationPrevalence: "No forest loss detected on linked plots since 2020-12-31.",
+      supplyChainComplexity: "Direct sourcing from two mapped farms.",
+      legality: "Land tenure and COCOBOD licences on file.",
+    },
+    conclusion: "negligible",
+    simplified: false,
+    assessedBy: "Jonas Ritter",
+    assessedAt: "2026-07-14",
+    mitigations: [],
+  },
+  {
+    id: "RA-2403",
+    batchId: "BAT-2403",
+    countryRisk: "standard",
+    criteria: {
+      deforestationPrevalence: "Plot sits in a region with high recent forest loss; satellite check pending.",
+      supplyChainComplexity: "Aggregated through a regional collector.",
+      legality: "State environmental licence not yet provided.",
+    },
+    conclusion: "non_negligible",
+    simplified: false,
+    assessedBy: "Jonas Ritter",
+    assessedAt: "2026-08-02",
+    mitigations: [
+      { description: "Commission independent satellite analysis of PLT-BR-0441.", status: "in_progress", owner: "Jonas Ritter", dueDate: "2026-09-10" },
+      { description: "Request state environmental licence from supplier.", status: "open", owner: "Verdant Earth Commodities", dueDate: "2026-09-05" },
+    ],
+  },
+];
+
+export const dueDiligenceStatements: DueDiligenceStatement[] = [
+  {
+    id: "DDS-2401",
+    referenceNumber: "26NLXKQ7RZ4M21",
+    verificationNumber: "VX9P2TQH",
+    status: "available",
+    operatorRole: "operator",
+    activityType: "import",
+    commodity: "cocoa",
+    hsCode: "1801",
+    productDescription: "Cocoa beans, whole, raw",
+    netMassKg: 18400,
+    countryOfProduction: "GH",
+    upstreamReferences: [],
+    submittedAt: "2026-07-15",
+    riskAssessmentId: "RA-2401",
+    batchIds: ["BAT-2401"],
+  },
+  {
+    id: "DDS-2403",
+    referenceNumber: null,
+    verificationNumber: null,
+    status: "draft",
+    operatorRole: "operator",
+    activityType: "import",
+    commodity: "rubber",
+    hsCode: "4001",
+    productDescription: "Natural rubber, technically specified",
+    netMassKg: 24700,
+    countryOfProduction: "BR",
+    upstreamReferences: [],
+    submittedAt: null,
+    riskAssessmentId: "RA-2403",
+    batchIds: ["BAT-2403"],
+  },
+];
+
+export const complianceEvidence: ComplianceEvidence[] = [
+  { id: "EV-0001", category: "geolocation", title: "Plot polygons for BAT-2401", status: "verified", issuedBy: "Atlas Agro Forestry", expiresAt: null, batchId: "BAT-2401", plotId: null, supplierId: "SUP-01" },
+  { id: "EV-0002", category: "deforestation_free", title: "Satellite forest-loss report, Western Region farms", status: "verified", issuedBy: "Giants.earth GIS", expiresAt: null, batchId: null, plotId: "PLT-GH-0107", supplierId: null },
+  { id: "EV-0003", category: "legality", title: "COCOBOD licence 2026", status: "verified", issuedBy: "Ghana Cocoa Board", expiresAt: "2027-03-31", batchId: null, plotId: null, supplierId: "SUP-01" },
+  { id: "EV-0004", category: "deforestation_free", title: "Satellite forest-loss report, Seringal Rio Preto", status: "pending", issuedBy: null, expiresAt: null, batchId: null, plotId: "PLT-BR-0441", supplierId: null },
+  { id: "EV-0005", category: "legality", title: "State environmental licence (Amazonas)", status: "pending", issuedBy: null, expiresAt: null, batchId: "BAT-2403", plotId: "PLT-BR-0441", supplierId: "SUP-03" },
+];

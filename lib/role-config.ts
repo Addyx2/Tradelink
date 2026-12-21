@@ -32,6 +32,7 @@ export const navigationItems: NavigationItem[] = [
   { href: "/", label: "Dashboard", roles: ["trademaster", "trade_officer_compliance", "trade_officer_inspection", "supplier", "client"] },
   { href: "/shipments", label: "Shipments", roles: ["trademaster", "trade_officer_compliance", "trade_officer_inspection", "client"] },
   { href: "/batches", label: "Batches & Compliance", roles: ["trademaster", "trade_officer_compliance", "trade_officer_inspection", "supplier"] },
+  { href: "/eudr", label: "EUDR Compliance", roles: ["trademaster", "trade_officer_compliance", "trade_officer_inspection", "supplier"] },
   { href: "/documents", label: "eBDL Documents", roles: ["trademaster", "trade_officer_compliance", "client"] },
   { href: "/suppliers", label: "Suppliers", roles: ["trademaster", "trade_officer_compliance", "trade_officer_inspection"] },
   { href: "/copilot", label: "Copilot", roles: ["trademaster", "trade_officer_compliance", "trade_officer_inspection", "supplier", "client"] },

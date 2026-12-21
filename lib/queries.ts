@@ -1,8 +1,8 @@
 import { Prisma } from "@prisma/client";
-import { batches, ebdlRecords, getBatchById, getEbdlById, getShipmentById, getSupplierById, metrics, shipments, suppliers } from "@/lib/data";
-import { calculateDashboardMetrics, mapBatchRecord, mapDocumentRecord, mapShipmentDetailsRecord, mapShipmentRecord, mapSupplierRecord } from "@/lib/mappers";
+import { batches, complianceEvidence, dueDiligenceStatements, ebdlRecords, productionPlots, riskAssessments, getBatchById, getEbdlById, getShipmentById, getSupplierById, metrics, shipments, suppliers } from "@/lib/data";
+import { calculateDashboardMetrics, mapBatchRecord, mapComplianceEvidenceRecord, mapDueDiligenceStatementRecord, mapProductionPlotRecord, mapRiskAssessmentRecord, mapDocumentRecord, mapShipmentDetailsRecord, mapShipmentRecord, mapSupplierRecord } from "@/lib/mappers";
 import { prisma } from "@/lib/prisma";
-import type { Batch, BatchWithSupplier, DashboardMetrics, EbdlRecord, Shipment, ShipmentDetails, Supplier } from "@/lib/types";
+import type { Batch, BatchWithSupplier, DashboardMetrics, EbdlRecord, EudrOverview, Shipment, ShipmentDetails, Supplier } from "@/lib/types";
 
 const shipmentInclude = {
   alerts: { orderBy: { createdAt: "desc" as const } },
@@ -158,6 +158,49 @@ export async function listDashboardMetrics(): Promise<DashboardMetrics> {
   } catch (error) {
     if (isPrismaUnavailable(error)) {
       return listDashboardMetricsFromMock();
+    }
+
+    throw error;
+  }
+}
+
+const externalIdOnly = { select: { externalId: true } } as const;
+
+export async function getEudrOverview(): Promise<EudrOverview> {
+  try {
+    const [statementRows, plotRows, assessmentRows, evidenceRows] = await Promise.all([
+      prisma.dueDiligenceStatement.findMany({
+        orderBy: { externalId: "asc" },
+        include: { riskAssessment: externalIdOnly, batches: { include: { batch: externalIdOnly } } },
+      }),
+      prisma.productionPlot.findMany({
+        orderBy: { externalId: "asc" },
+        include: { supplier: externalIdOnly, batches: { include: { batch: externalIdOnly } } },
+      }),
+      prisma.eudrRiskAssessment.findMany({
+        orderBy: { externalId: "asc" },
+        include: { batch: externalIdOnly, mitigations: { orderBy: { dueDate: "asc" } } },
+      }),
+      prisma.complianceEvidence.findMany({
+        orderBy: { externalId: "asc" },
+        include: { batch: externalIdOnly, plot: externalIdOnly, supplier: externalIdOnly },
+      }),
+    ]);
+
+    return {
+      statements: statementRows.map(mapDueDiligenceStatementRecord),
+      plots: plotRows.map(mapProductionPlotRecord),
+      riskAssessments: assessmentRows.map(mapRiskAssessmentRecord),
+      evidence: evidenceRows.map(mapComplianceEvidenceRecord),
+    };
+  } catch (error) {
+    if (isPrismaUnavailable(error)) {
+      return {
+        statements: dueDiligenceStatements,
+        plots: productionPlots,
+        riskAssessments,
+        evidence: complianceEvidence,
+      };
     }
 
     throw error;

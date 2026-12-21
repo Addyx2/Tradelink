@@ -1,9 +1,51 @@
-import { PrismaClient, ComplianceStatus, EbdlStatus, ForestRisk, ShipmentStatus, TelemetryStatus, UserRole } from "@prisma/client";
-import { batches, ebdlRecords, shipments, suppliers } from "@/lib/data";
+import {
+  PrismaClient,
+  ComplianceStatus,
+  CountryRiskLevel,
+  DdsStatus,
+  EbdlStatus,
+  EudrActivityType,
+  EudrCommodity,
+  EudrOperatorRole,
+  EvidenceCategory,
+  EvidenceStatus,
+  ForestRisk,
+  MitigationStatus,
+  PlotGeometryType,
+  Prisma,
+  RiskConclusion,
+  ShipmentStatus,
+  TelemetryStatus,
+  UserRole,
+} from "@prisma/client";
+import {
+  batches,
+  complianceEvidence,
+  dueDiligenceStatements,
+  ebdlRecords,
+  productionPlots,
+  riskAssessments,
+  shipments,
+  suppliers,
+} from "@/lib/data";
+
+// HS headings for the in-scope demo commodities (Annex I).
+const batchEudrScope: Record<string, { commodity: EudrCommodity; hsCode: string; netMassKg: number }> = {
+  "BAT-2401": { commodity: EudrCommodity.COCOA, hsCode: "1801", netMassKg: 18400 },
+  "BAT-2403": { commodity: EudrCommodity.RUBBER, hsCode: "4001", netMassKg: 24700 },
+};
+
+const toEnum = <T extends string>(value: string) => value.toUpperCase() as T;
+const toDate = (value: string | null) => (value ? new Date(value) : null);
 
 const prisma = new PrismaClient();
 
 async function main() {
+  await prisma.complianceEvidence.deleteMany();
+  await prisma.dueDiligenceStatement.deleteMany();
+  await prisma.eudrRiskAssessment.deleteMany();
+  await prisma.productionPlot.deleteMany();
+  await prisma.eudrOperatorProfile.deleteMany();
   await prisma.telemetryEvent.deleteMany();
   await prisma.shipmentAlert.deleteMany();
   await prisma.shipmentBatch.deleteMany();
@@ -89,11 +131,16 @@ async function main() {
         complianceStatus: batch.complianceStatus.toUpperCase() as ComplianceStatus,
         organizationId: organization.id,
         supplierId: supplierMap.get(batch.supplierId)!,
+        eudrCommodity: batchEudrScope[batch.id]?.commodity,
+        hsCode: batchEudrScope[batch.id]?.hsCode,
+        netMassKg: batchEudrScope[batch.id]?.netMassKg,
       },
     });
 
     batchMap.set(batch.id, created.id);
   }
+
+  await seedEudr(organization.id, supplierMap, batchMap);
 
   const documentMap = new Map<string, string>();
   for (const record of ebdlRecords) {
@@ -176,6 +223,112 @@ async function main() {
       },
     ],
   });
+}
+
+async function seedEudr(organizationId: string, supplierMap: Map<string, string>, batchMap: Map<string, string>) {
+  await prisma.eudrOperatorProfile.create({
+    data: {
+      organizationId,
+      defaultRole: EudrOperatorRole.OPERATOR,
+      isSme: false,
+      applicationDate: new Date("2026-12-30"),
+      complianceContact: "jonas@giants.earth",
+    },
+  });
+
+  const plotMap = new Map<string, string>();
+  for (const plot of productionPlots) {
+    const created = await prisma.productionPlot.create({
+      data: {
+        externalId: plot.id,
+        name: plot.name,
+        countryCode: plot.countryCode,
+        region: plot.region,
+        geometryType: toEnum<PlotGeometryType>(plot.geometryType),
+        geojson: plot.geojson as Prisma.InputJsonValue,
+        areaHectares: plot.areaHectares,
+        commodity: toEnum<EudrCommodity>(plot.commodity),
+        deforestationFree: plot.deforestationFree,
+        legalityVerified: plot.legalityVerified,
+        supplierId: plot.supplierId ? supplierMap.get(plot.supplierId) : undefined,
+        organizationId,
+        batches: {
+          create: plot.batchIds.map((batchId) => ({ batchId: batchMap.get(batchId)! })),
+        },
+      },
+    });
+
+    plotMap.set(plot.id, created.id);
+  }
+
+  const assessmentMap = new Map<string, string>();
+  for (const assessment of riskAssessments) {
+    const created = await prisma.eudrRiskAssessment.create({
+      data: {
+        externalId: assessment.id,
+        batchId: batchMap.get(assessment.batchId)!,
+        countryRisk: toEnum<CountryRiskLevel>(assessment.countryRisk),
+        criteria: assessment.criteria,
+        conclusion: toEnum<RiskConclusion>(assessment.conclusion),
+        simplified: assessment.simplified,
+        assessedBy: assessment.assessedBy,
+        assessedAt: toDate(assessment.assessedAt),
+        organizationId,
+        mitigations: {
+          create: assessment.mitigations.map((measure) => ({
+            description: measure.description,
+            status: toEnum<MitigationStatus>(measure.status),
+            owner: measure.owner,
+            dueDate: toDate(measure.dueDate),
+          })),
+        },
+      },
+    });
+
+    assessmentMap.set(assessment.id, created.id);
+  }
+
+  for (const statement of dueDiligenceStatements) {
+    await prisma.dueDiligenceStatement.create({
+      data: {
+        externalId: statement.id,
+        referenceNumber: statement.referenceNumber,
+        verificationNumber: statement.verificationNumber,
+        status: toEnum<DdsStatus>(statement.status),
+        operatorRole: toEnum<EudrOperatorRole>(statement.operatorRole),
+        activityType: toEnum<EudrActivityType>(statement.activityType),
+        commodity: toEnum<EudrCommodity>(statement.commodity),
+        hsCode: statement.hsCode,
+        productDescription: statement.productDescription,
+        netMassKg: statement.netMassKg,
+        countryOfProduction: statement.countryOfProduction,
+        upstreamReferences: statement.upstreamReferences,
+        submittedAt: toDate(statement.submittedAt),
+        riskAssessmentId: statement.riskAssessmentId ? assessmentMap.get(statement.riskAssessmentId) : undefined,
+        organizationId,
+        batches: {
+          create: statement.batchIds.map((batchId) => ({ batchId: batchMap.get(batchId)! })),
+        },
+      },
+    });
+  }
+
+  for (const item of complianceEvidence) {
+    await prisma.complianceEvidence.create({
+      data: {
+        externalId: item.id,
+        category: toEnum<EvidenceCategory>(item.category),
+        title: item.title,
+        status: toEnum<EvidenceStatus>(item.status),
+        issuedBy: item.issuedBy,
+        expiresAt: toDate(item.expiresAt),
+        batchId: item.batchId ? batchMap.get(item.batchId) : undefined,
+        plotId: item.plotId ? plotMap.get(item.plotId) : undefined,
+        supplierId: item.supplierId ? supplierMap.get(item.supplierId) : undefined,
+        organizationId,
+      },
+    });
+  }
 }
 
 main()

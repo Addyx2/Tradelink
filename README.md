@@ -53,6 +53,20 @@ In the current demo, role context can be provided through the `role` query param
 5. Add map visualization and live telemetry ingestion
 6. Add alert delivery via email, SMS, or in-app notifications
 
+## EUDR compliance structures
+
+Tradelink models Regulation (EU) 2023/1115 (EUDR) alongside the batch-level compliance status. The structures live in `prisma/schema.prisma` and are surfaced at `/eudr` and `GET /api/eudr`:
+
+- `EudrOperatorProfile` — the organization's EUDR role, EORI and EU Information System registration, and the date the regulation applies to it
+- `CountryRiskBenchmark` — Article 29 country (or regional) risk levels
+- `ProductionPlot` and `BatchPlot` — plot geolocation as GeoJSON (point or polygon), the 31 Dec 2020 deforestation-free check, and legality, linked to suppliers and batches
+- `DueDiligenceStatement` and `DdsBatch` — Annex II statements with HS code, quantity, reference and verification numbers, upstream references, and amendment history
+- `EudrRiskAssessment` and `RiskMitigationMeasure` — Article 10 risk assessments and Article 11 mitigation
+- `ComplianceEvidence` — documents tied to a batch, plot or supplier
+- `Batch.eudrCommodity` / `hsCode` / `netMassKg` — whether a batch is in EUDR scope (null commodity means out of scope)
+
+Suppliers only see the EUDR records linked to their own batches.
+
 ## Copilot
 
 Tradelink now includes a role-aware Copilot scaffold:
@@ -105,6 +119,7 @@ Auth.js is scaffolded with a credentials-based demo sign-in flow that can later 
 - `GET /api/shipments`
 - `GET /api/shipments/:id`
 - `GET /api/batches`
+- `GET /api/eudr`
 - `GET /api/documents`
 - `GET /api/suppliers`
 - `POST /api/copilot`
