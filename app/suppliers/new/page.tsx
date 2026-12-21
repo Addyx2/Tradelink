@@ -4,12 +4,11 @@ import { SupplierForm } from "@/components/forms/record-forms";
 import { Panel } from "@/components/panel";
 import { SectionHeader } from "@/components/section-header";
 import { requireUser } from "@/lib/auth";
-import { requireActor } from "@/lib/actor";
 import { can } from "@/lib/workflow/permissions";
 
 export default async function NewSupplierPage() {
-  const [user, actor] = await Promise.all([requireUser(), requireActor()]);
-  if (!can(actor.role, "manageSuppliers")) {
+  const user = await requireUser();
+  if (!can(user.role, "manageSuppliers")) {
     redirect("/forbidden");
   }
 

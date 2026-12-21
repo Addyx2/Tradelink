@@ -1,5 +1,5 @@
 import { EbdlStatus, EudrCommodity, ForestRisk, ShipmentStatus } from "@prisma/client";
-import type { Actor } from "@/lib/actor";
+import type { AppSessionUser as Actor } from "@/lib/auth";
 import { assertBatchesEditable, batchesChanged, loadChecklist, lockBatches, refreshProgress, refreshSupplier } from "@/lib/workflow/batch-state";
 import { audit, change, diff, nextExternalId, type Tx } from "@/lib/workflow/context";
 import { WorkflowError } from "@/lib/workflow/errors";
@@ -17,17 +17,17 @@ function readSupplier(form: FormData) {
   };
 }
 
-export function createSupplier(actor: Actor, form: FormData) {
+export async function createSupplier(actor: Actor, form: FormData) {
   const data = readSupplier(form);
   return change(actor, "manageSuppliers", async (tx) => {
-    const externalId = await nextExternalId(tx, actor.organizationId, "SUP");
-    await tx.supplier.create({ data: { ...data, externalId, organizationId: actor.organizationId } });
+    const externalId = await nextExternalId(tx, actor.operatorOrganizationId, "SUP");
+    await tx.supplier.create({ data: { ...data, externalId, organizationId: actor.operatorOrganizationId } });
     await audit(tx, actor, { action: "supplier.created", entityType: "supplier", entityId: externalId, summary: `Added supplier ${data.name}`, details: data });
     return externalId;
   });
 }
 
-export function updateSupplier(actor: Actor, externalId: string, form: FormData) {
+export async function updateSupplier(actor: Actor, externalId: string, form: FormData) {
   const data = readSupplier(form);
   return change(actor, "manageSuppliers", async (tx) => {
     const supplier = await findSupplier(tx, actor, externalId);
@@ -64,19 +64,20 @@ function readBatch(form: FormData) {
   return data;
 }
 
-export function createBatch(actor: Actor, form: FormData) {
+export async function createBatch(actor: Actor, form: FormData) {
   const data = readBatch(form);
   const supplierRef = text(form, "supplierId", "Supplier");
   return change(actor, "manageBatches", async (tx) => {
     const supplier = await findSupplier(tx, actor, supplierRef);
-    const externalId = await nextExternalId(tx, actor.organizationId, "BAT");
+    const externalId = await nextExternalId(tx, actor.operatorOrganizationId, "BAT");
     const batch = await tx.batch.create({
-      data: { ...data, externalId, complianceStatus: "REVIEW", supplierId: supplier.id, organizationId: actor.organizationId },
+      data: { ...data, externalId, complianceStatus: "REVIEW", supplierId: supplier.id, organizationId: actor.operatorOrganizationId },
     });
     await audit(tx, actor, {
       action: "batch.created",
       entityType: "batch",
       entityId: externalId,
+      related: [supplierRef],
       summary: `Added batch ${externalId} from ${supplier.name}`,
       details: diff({}, { ...data, supplier: supplierRef }),
     });
@@ -86,7 +87,7 @@ export function createBatch(actor: Actor, form: FormData) {
   });
 }
 
-export function updateBatch(actor: Actor, externalId: string, form: FormData) {
+export async function updateBatch(actor: Actor, externalId: string, form: FormData) {
   const data = readBatch(form);
   const supplierRef = text(form, "supplierId", "Supplier");
   return change(actor, "manageBatches", async (tx) => {
@@ -124,35 +125,40 @@ function readShipment(form: FormData) {
   };
 }
 
-async function resolveShipmentLinks(tx: Tx, actor: Actor, form: FormData) {
+async function resolveShipmentLinks(tx: Tx, actor: Actor, form: FormData, shipmentId?: string) {
   const batches = [];
   for (const ref of list(form, "batchIds")) {
     batches.push(await findBatch(tx, actor, ref));
   }
   const ebdlRef = optionalText(form, "ebdlId", "Bill of lading");
   const ebdl = ebdlRef ? await findEbdl(tx, actor, ebdlRef) : null;
+  if (ebdl) {
+    await assertEbdlEditable(tx, ebdl.id);
+    // Releasing a shipment issues its bill of lading, so two shipments cannot share one.
+    const other = await tx.shipment.findFirst({ where: { ebdlRecordId: ebdl.id, id: { not: shipmentId } } });
+    if (other) {
+      throw new WorkflowError(`${ebdl.externalId} already belongs to shipment ${other.externalId}.`);
+    }
+  }
   const clientRef = optionalText(form, "clientOrganizationId", "Client");
-  const client = clientRef ? await tx.organization.findFirst({ where: { id: clientRef, users: { some: { role: "CLIENT" } } } }) : null;
+  const client = clientRef ? await tx.organization.findFirst({ where: { id: clientRef, managedById: actor.operatorOrganizationId, users: { some: { role: "CLIENT" } } } }) : null;
   if (clientRef && !client) {
     throw new WorkflowError("That client was not found.");
   }
   return { batches, ebdl, client };
 }
 
-export function createShipment(actor: Actor, form: FormData) {
+export async function createShipment(actor: Actor, form: FormData) {
   const data = readShipment(form);
   return change(actor, "manageShipments", async (tx) => {
     const { batches, ebdl, client } = await resolveShipmentLinks(tx, actor, form);
-    if (ebdl) {
-      await assertEbdlEditable(tx, ebdl.id);
-    }
-    const externalId = await nextExternalId(tx, actor.organizationId, "SHP");
+    const externalId = await nextExternalId(tx, actor.operatorOrganizationId, "SHP");
     await tx.shipment.create({
       data: {
         ...data,
         externalId,
         status: "AT_PORT",
-        organizationId: actor.organizationId,
+        organizationId: actor.operatorOrganizationId,
         clientOrganizationId: client?.id ?? null,
         ebdlRecordId: ebdl?.id ?? null,
         shipmentBatches: { create: batches.map((batch) => ({ batchId: batch.id })) },
@@ -162,6 +168,7 @@ export function createShipment(actor: Actor, form: FormData) {
       action: "shipment.created",
       entityType: "shipment",
       entityId: externalId,
+      related: [...batches, ...(ebdl ? [ebdl] : [])].map((record) => record.externalId),
       summary: `Added shipment ${externalId}, ${data.route}`,
       details: diff({}, { ...data, batches: batches.map((batch) => batch.externalId).join(", "), ebdl: ebdl?.externalId ?? null, client: client?.name ?? null }),
     });
@@ -169,17 +176,14 @@ export function createShipment(actor: Actor, form: FormData) {
   });
 }
 
-export function updateShipment(actor: Actor, externalId: string, form: FormData) {
+export async function updateShipment(actor: Actor, externalId: string, form: FormData) {
   const data = readShipment(form);
   return change(actor, "manageShipments", async (tx) => {
     const shipment = await findShipment(tx, actor, externalId);
     if (shipment.releasedAt) {
       throw new WorkflowError(`${externalId} has been released. Withdraw the release before editing it.`);
     }
-    const { batches, ebdl, client } = await resolveShipmentLinks(tx, actor, form);
-    if (ebdl && ebdl.id !== shipment.ebdlRecordId) {
-      await assertEbdlEditable(tx, ebdl.id);
-    }
+    const { batches, ebdl, client } = await resolveShipmentLinks(tx, actor, form, shipment.id);
     const next = { ...data, clientOrganizationId: client?.id ?? null, ebdlRecordId: ebdl?.id ?? null };
     const refs = (rows: Array<{ externalId: string }>) => rows.map((row) => row.externalId).sort().join(", ");
     const changes = diff({ ...shipment, batches: refs(shipment.shipmentBatches.map(({ batch }) => batch)) }, { ...next, batches: refs(batches) });
@@ -189,13 +193,13 @@ export function updateShipment(actor: Actor, externalId: string, form: FormData)
         where: { id: shipment.id },
         data: { ...next, shipmentBatches: { create: batches.map((batch) => ({ batchId: batch.id })) } },
       });
-      await audit(tx, actor, { action: "shipment.updated", entityType: "shipment", entityId: externalId, summary: `Edited ${Object.keys(changes).join(", ")} on ${externalId}`, details: changes });
+      await audit(tx, actor, { action: "shipment.updated", entityType: "shipment", entityId: externalId, related: [...batches, ...shipment.shipmentBatches.map(({ batch }) => batch), ...(ebdl ? [ebdl] : [])].map((record) => record.externalId), summary: `Edited ${Object.keys(changes).join(", ")} on ${externalId}`, details: changes });
     }
     return externalId;
   });
 }
 
-export function updateShipmentStatus(actor: Actor, externalId: string, form: FormData) {
+export async function updateShipmentStatus(actor: Actor, externalId: string, form: FormData) {
   const status = choice(form, "status", "Status", ShipmentStatus);
   const note = optionalText(form, "note", "Note", 500);
   return change(actor, "updateShipmentStatus", async (tx) => {
@@ -224,7 +228,7 @@ export function updateShipmentStatus(actor: Actor, externalId: string, form: For
 
 // --- Release ---------------------------------------------------------------
 
-export function releaseShipment(actor: Actor, externalId: string) {
+export async function releaseShipment(actor: Actor, externalId: string) {
   return change(actor, "releaseShipment", async (tx) => {
     const shipment = await findShipment(tx, actor, externalId);
     if (shipment.releasedAt) {
@@ -240,6 +244,7 @@ export function releaseShipment(actor: Actor, externalId: string) {
       action: "shipment.released",
       entityType: "shipment",
       entityId: externalId,
+      related: [...shipment.shipmentBatches.map(({ batch }) => batch.externalId), shipment.ebdlRecord!.externalId],
       summary: `Released ${externalId} with ${shipment.ebdlRecord!.externalId}`,
       details: { batches: shipment.shipmentBatches.map(({ batch }) => batch.externalId), ebdl: shipment.ebdlRecord!.externalId },
     });
@@ -247,7 +252,7 @@ export function releaseShipment(actor: Actor, externalId: string) {
   });
 }
 
-export function withdrawRelease(actor: Actor, externalId: string, form: FormData) {
+export async function withdrawRelease(actor: Actor, externalId: string, form: FormData) {
   const reason = text(form, "reason", "Reason", 500);
   return change(actor, "releaseShipment", async (tx) => {
     const shipment = await findShipment(tx, actor, externalId);
@@ -258,7 +263,7 @@ export function withdrawRelease(actor: Actor, externalId: string, form: FormData
     if (shipment.ebdlRecordId) {
       await tx.ebdlRecord.update({ where: { id: shipment.ebdlRecordId }, data: { status: "AWAITING_RELEASE" } });
     }
-    await audit(tx, actor, { action: "shipment.release_withdrawn", entityType: "shipment", entityId: externalId, summary: `Withdrew the release of ${externalId}: ${reason}`, details: { reason } });
+    await audit(tx, actor, { action: "shipment.release_withdrawn", entityType: "shipment", entityId: externalId, related: [...shipment.shipmentBatches.map(({ batch }) => batch.externalId), ...(shipment.ebdlRecord ? [shipment.ebdlRecord.externalId] : [])], summary: `Withdrew the release of ${externalId}: ${reason}`, details: { reason } });
     return externalId;
   });
 }
@@ -322,7 +327,7 @@ function readEbdl(form: FormData) {
   };
 }
 
-export function createEbdl(actor: Actor, form: FormData) {
+export async function createEbdl(actor: Actor, form: FormData) {
   const data = readEbdl(form);
   const externalId = text(form, "reference", "Bill of lading number", 40).toUpperCase();
   if (!/^[A-Z0-9][A-Z0-9._-]*$/.test(externalId)) {
@@ -330,11 +335,11 @@ export function createEbdl(actor: Actor, form: FormData) {
   }
   const fileIds = list(form, "fileIds");
   return change(actor, "manageBillsOfLading", async (tx) => {
-    if (await tx.ebdlRecord.findFirst({ where: { externalId, organizationId: actor.organizationId } })) {
+    if (await tx.ebdlRecord.findFirst({ where: { externalId, organizationId: actor.operatorOrganizationId } })) {
       throw new WorkflowError(`Bill of lading ${externalId} already exists.`);
     }
     const record = await tx.ebdlRecord.create({
-      data: { ...data, externalId, status: EbdlStatus.AWAITING_RELEASE, organizationId: actor.organizationId },
+      data: { ...data, externalId, status: EbdlStatus.AWAITING_RELEASE, organizationId: actor.operatorOrganizationId },
     });
     const files = await attachFiles(tx, actor, fileIds, { ebdlRecordId: record.id });
     await audit(tx, actor, { action: "ebdl.created", entityType: "ebdl", entityId: externalId, summary: `Added bill of lading ${externalId}`, details: { ...diff({}, data), files } });
@@ -342,7 +347,7 @@ export function createEbdl(actor: Actor, form: FormData) {
   });
 }
 
-export function updateEbdl(actor: Actor, externalId: string, form: FormData) {
+export async function updateEbdl(actor: Actor, externalId: string, form: FormData) {
   const data = readEbdl(form);
   const fileIds = list(form, "fileIds");
   return change(actor, "manageBillsOfLading", async (tx) => {

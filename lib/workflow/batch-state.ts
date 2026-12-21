@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import type { Actor } from "@/lib/actor";
+import type { AppSessionUser as Actor } from "@/lib/auth";
 import { completionPercent, evaluateBatch, type BatchFacts, type ChecklistItem } from "@/lib/workflow/checklist";
 import { audit, type Tx } from "@/lib/workflow/context";
 import { WorkflowError } from "@/lib/workflow/errors";
@@ -95,7 +95,7 @@ export async function batchesChanged(tx: Tx, actor: Actor, batchIds: string[], r
           checklist: checklist as unknown as Prisma.InputJsonValue,
           decidedBy: actor.name,
           decidedById: actor.id,
-          organizationId: actor.organizationId,
+          organizationId: actor.operatorOrganizationId,
         },
       });
       await audit(tx, actor, {

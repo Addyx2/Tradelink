@@ -7,14 +7,13 @@ import { Panel } from "@/components/panel";
 import { SectionHeader } from "@/components/section-header";
 import { StatusBadge } from "@/components/status-badge";
 import { roleAccess } from "@/lib/access";
-import { requireActor } from "@/lib/actor";
 import { requireRole } from "@/lib/auth";
 import { can } from "@/lib/workflow/permissions";
 import { getEbdlRecord } from "@/lib/workflow/views";
 
 export default async function DocumentPage({ params }: { params: { id: string } }) {
-  const [user, actor] = await Promise.all([requireRole(roleAccess.documents), requireActor()]);
-  const record = await getEbdlRecord(actor, params.id);
+  const user = await requireRole(roleAccess.documents);
+  const record = await getEbdlRecord(user, params.id);
   if (!record) {
     notFound();
   }
@@ -32,7 +31,7 @@ export default async function DocumentPage({ params }: { params: { id: string } 
           </dl>
           {record.files.length ? <FileLinks files={record.files} /> : <p className="text-sm text-slate-500">No document attached. One is needed before the shipment can be released.</p>}
         </Panel>
-        {can(actor.role, "manageBillsOfLading") ? (
+        {can(user.role, "manageBillsOfLading") ? (
           <Panel title="Edit">
             {released ? <p className="text-sm text-slate-600">{released.externalId} has been released, so this document is locked. Withdraw the release to change it.</p> : <EbdlForm record={record} />}
           </Panel>

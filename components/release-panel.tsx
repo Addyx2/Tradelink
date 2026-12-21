@@ -4,7 +4,7 @@ import { releaseShipment, updateShipmentStatus, withdrawRelease } from "@/app/ac
 import { ActionForm } from "@/components/forms/action-form";
 import { enumOptions, Field, moment, Select, TextArea } from "@/components/forms/fields";
 import { Disclosure, Panel } from "@/components/panel";
-import type { Actor } from "@/lib/actor";
+import type { AppSessionUser as Actor } from "@/lib/auth";
 import { can } from "@/lib/workflow/permissions";
 import { getReleaseState } from "@/lib/workflow/views";
 

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Actor } from "@/lib/actor";
+import type { AppSessionUser as Actor } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import type { Tx } from "@/lib/workflow/context";
 import { WorkflowError } from "@/lib/workflow/errors";
@@ -66,14 +66,14 @@ export async function startUpload(actor: Actor, input: { fileName: unknown; size
   });
 
   const file = await prisma.storedFile.create({
-    data: { fileName, contentType, sizeBytes, uploadedBy: actor.name, uploadedById: actor.id, organizationId: actor.organizationId },
+    data: { fileName, contentType, sizeBytes, uploadedBy: actor.name, uploadedById: actor.id, organizationId: actor.operatorOrganizationId },
   });
   return { id: file.id, chunkBytes: CHUNK_BYTES, chunks: Math.ceil(sizeBytes / CHUNK_BYTES) };
 }
 
 async function ownUpload(actor: Actor, fileId: string) {
   const file = await prisma.storedFile.findFirst({
-    where: { id: fileId, uploadedById: actor.id, organizationId: actor.organizationId, status: "UPLOADING" },
+    where: { id: fileId, uploadedById: actor.id, organizationId: actor.operatorOrganizationId, status: "UPLOADING" },
   });
   if (!file) {
     throw new WorkflowError("That upload was not found or is already finished.");
@@ -137,7 +137,7 @@ export async function attachFiles(tx: Tx, actor: Actor, fileIds: string[], targe
   }
   const where = {
     id: { in: fileIds },
-    organizationId: actor.organizationId,
+    organizationId: actor.operatorOrganizationId,
     uploadedById: actor.id,
     status: "STORED" as const,
     evidenceId: null,

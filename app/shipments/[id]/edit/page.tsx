@@ -5,15 +5,14 @@ import { getShipmentOptions, getShipmentRecord } from "@/lib/workflow/views";
 import { Panel } from "@/components/panel";
 import { SectionHeader } from "@/components/section-header";
 import { requireUser } from "@/lib/auth";
-import { requireActor } from "@/lib/actor";
 import { can } from "@/lib/workflow/permissions";
 
 export default async function EditShipmentPage({ params }: { params: { id: string } }) {
-  const [user, actor] = await Promise.all([requireUser(), requireActor()]);
-  if (!can(actor.role, "manageShipments")) {
+  const user = await requireUser();
+  if (!can(user.role, "manageShipments")) {
     redirect("/forbidden");
   }
-  const [shipment, options] = await Promise.all([getShipmentRecord(actor, params.id), getShipmentOptions(actor)]);
+  const [shipment, options] = await Promise.all([getShipmentRecord(user, params.id), getShipmentOptions(user)]);
   if (!shipment) {
     notFound();
   }

@@ -196,8 +196,10 @@ export function calculateDashboardMetrics(shipmentRows: Shipment[], batchRows: B
   const eudrReadyRate = batchRows.length
     ? Math.round((batchRows.filter((batch) => batch.complianceStatus === "ready").length / batchRows.length) * 100)
     : 0;
-  const telemetryHealthyRate = activeShipments
-    ? Math.round(shipmentRows.reduce((total, shipment) => total + shipment.telemetryHealth, 0) / activeShipments)
+  // Shipments with no telemetry yet say nothing about health, so they do not count as zero.
+  const tracked = shipmentRows.filter((shipment) => shipment.telemetry.length > 0);
+  const telemetryHealthyRate = tracked.length
+    ? Math.round(tracked.reduce((total, shipment) => total + shipment.telemetryHealth, 0) / tracked.length)
     : 0;
   const atRiskShipments = shipmentRows.filter((shipment) => shipment.riskScore >= 40 || shipment.status === "customs_hold").length;
   const evidenceCompletionRate = batchRows.length

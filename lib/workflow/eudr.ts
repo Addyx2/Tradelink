@@ -8,7 +8,7 @@ import {
   Prisma,
   RiskConclusion,
 } from "@prisma/client";
-import type { Actor } from "@/lib/actor";
+import type { AppSessionUser as Actor } from "@/lib/auth";
 import { assertBatchesEditable, batchesChanged, loadChecklist, lockBatches, refreshProgress, refreshSupplier } from "@/lib/workflow/batch-state";
 import { isComplete, needsPolygon } from "@/lib/workflow/checklist";
 import { audit, change, diff, nextExternalId, type Tx } from "@/lib/workflow/context";
@@ -20,9 +20,14 @@ import { choice, countryCode, list, optionalBoolean, optionalDate, optionalNumbe
 
 const words = (value: string) => value.toLowerCase().replaceAll("_", " ");
 
+async function batchRefs(tx: Tx, batchIds: string[]) {
+  const batches = await tx.batch.findMany({ where: { id: { in: batchIds } }, select: { externalId: true } });
+  return batches.map((batch) => batch.externalId);
+}
+
 // --- Plots -----------------------------------------------------------------
 
-export function createPlot(actor: Actor, batchRef: string, form: FormData) {
+export async function createPlot(actor: Actor, batchRef: string, form: FormData) {
   const geometry = parsePlotGeometry(text(form, "geojson", "Plot location", 200_000));
   const data = {
     name: optionalText(form, "name", "Plot name", 200),
@@ -42,7 +47,7 @@ export function createPlot(actor: Actor, batchRef: string, form: FormData) {
       throw new WorkflowError("Plots over 4 hectares need a polygon, not a single point.");
     }
     await assertBatchesEditable(tx, [batch.id]);
-    const externalId = await nextExternalId(tx, actor.organizationId, "PLT", data.countryCode);
+    const externalId = await nextExternalId(tx, actor.operatorOrganizationId, "PLT", data.countryCode);
     await tx.productionPlot.create({
       data: {
         ...data,
@@ -51,17 +56,17 @@ export function createPlot(actor: Actor, batchRef: string, form: FormData) {
         geojson: geometry,
         commodity: batch.eudrCommodity,
         supplierId: batch.supplierId,
-        organizationId: actor.organizationId,
+        organizationId: actor.operatorOrganizationId,
         batches: { create: { batchId: batch.id } },
       },
     });
-    await audit(tx, actor, { action: "plot.created", entityType: "plot", entityId: externalId, summary: `Added plot ${externalId} to ${batchRef}`, details: { ...data, batch: batchRef, geometry } });
+    await audit(tx, actor, { action: "plot.created", entityType: "plot", entityId: externalId, related: [batchRef], summary: `Added plot ${externalId} to ${batchRef}`, details: { ...data, batch: batchRef, geometry } });
     await batchesChanged(tx, actor, [batch.id], `plot ${externalId} was added`);
     return externalId;
   });
 }
 
-export function linkPlot(actor: Actor, batchRef: string, form: FormData) {
+export async function linkPlot(actor: Actor, batchRef: string, form: FormData) {
   const plotRef = text(form, "plotId", "Plot");
   return change(actor, "addPlots", async (tx) => {
     const batch = await findBatch(tx, actor, batchRef);
@@ -74,25 +79,25 @@ export function linkPlot(actor: Actor, batchRef: string, form: FormData) {
     }
     await assertBatchesEditable(tx, [batch.id]);
     await tx.batchPlot.create({ data: { batchId: batch.id, plotId: plot.id } });
-    await audit(tx, actor, { action: "plot.linked", entityType: "plot", entityId: plotRef, summary: `Linked plot ${plotRef} to ${batchRef}`, details: { batch: batchRef } });
+    await audit(tx, actor, { action: "plot.linked", entityType: "plot", entityId: plotRef, related: [batchRef], summary: `Linked plot ${plotRef} to ${batchRef}`, details: { batch: batchRef } });
     await batchesChanged(tx, actor, [batch.id], `plot ${plotRef} was linked`);
   });
 }
 
-export function unlinkPlot(actor: Actor, batchRef: string, plotRef: string) {
+export async function unlinkPlot(actor: Actor, batchRef: string, plotRef: string) {
   return change(actor, "addPlots", async (tx) => {
     const batch = await findBatch(tx, actor, batchRef);
     const plot = await findPlot(tx, actor, plotRef);
     await assertBatchesEditable(tx, [batch.id]);
     const { count } = await tx.batchPlot.deleteMany({ where: { batchId: batch.id, plotId: plot.id } });
     if (count > 0) {
-      await audit(tx, actor, { action: "plot.unlinked", entityType: "plot", entityId: plotRef, summary: `Removed plot ${plotRef} from ${batchRef}`, details: { batch: batchRef } });
+      await audit(tx, actor, { action: "plot.unlinked", entityType: "plot", entityId: plotRef, related: [batchRef], summary: `Removed plot ${plotRef} from ${batchRef}`, details: { batch: batchRef } });
       await batchesChanged(tx, actor, [batch.id], `plot ${plotRef} was removed`);
     }
   });
 }
 
-export function checkPlot(actor: Actor, plotRef: string, form: FormData) {
+export async function checkPlot(actor: Actor, plotRef: string, form: FormData) {
   const data = {
     deforestationFree: optionalBoolean(form, "deforestationFree"),
     legalityVerified: optionalBoolean(form, "legalityVerified"),
@@ -113,7 +118,7 @@ export function checkPlot(actor: Actor, plotRef: string, form: FormData) {
       where: { id: plot.id },
       data: { ...data, deforestationCheckedAt: data.deforestationFree === null ? null : new Date() },
     });
-    await audit(tx, actor, { action: "plot.checked", entityType: "plot", entityId: plotRef, summary: `Recorded checks on plot ${plotRef}`, details: changes });
+    await audit(tx, actor, { action: "plot.checked", entityType: "plot", entityId: plotRef, related: await batchRefs(tx, batchIds), summary: `Recorded checks on plot ${plotRef}`, details: changes });
     await batchesChanged(tx, actor, batchIds, `the checks on plot ${plotRef} changed`);
   });
 }
@@ -130,7 +135,7 @@ async function batchesUsing(tx: Tx, evidence: { batchId: string | null; plotId: 
   return batches.map((batch) => batch.id);
 }
 
-export function addEvidence(actor: Actor, form: FormData) {
+export async function addEvidence(actor: Actor, form: FormData) {
   const data = {
     title: text(form, "title", "Title", 200),
     category: choice(form, "category", "Category", EvidenceCategory),
@@ -164,15 +169,16 @@ export function addEvidence(actor: Actor, form: FormData) {
     if (!supplierLevel) {
       await assertBatchesEditable(tx, batchIds);
     }
-    const externalId = await nextExternalId(tx, actor.organizationId, "EV");
+    const externalId = await nextExternalId(tx, actor.operatorOrganizationId, "EV");
     const evidence = await tx.complianceEvidence.create({
-      data: { ...data, ...target, externalId, submittedBy: actor.name, organizationId: actor.organizationId },
+      data: { ...data, ...target, externalId, submittedBy: actor.name, organizationId: actor.operatorOrganizationId },
     });
     const files = await attachFiles(tx, actor, fileIds, { evidenceId: evidence.id });
     await audit(tx, actor, {
       action: "evidence.submitted",
       entityType: "evidence",
       entityId: externalId,
+      related: [ref, ...(await batchRefs(tx, batchIds))],
       summary: `Submitted ${words(data.category)} evidence ${externalId} for ${ref}`,
       details: { ...diff({}, data), target: ref, files },
     });
@@ -185,7 +191,7 @@ export function addEvidence(actor: Actor, form: FormData) {
   });
 }
 
-export function reviewEvidence(actor: Actor, evidenceRef: string, form: FormData) {
+export async function reviewEvidence(actor: Actor, evidenceRef: string, form: FormData) {
   const verdict = choice(form, "verdict", "Decision", { verified: "VERIFIED", rejected: "REJECTED" } as const);
   const note = optionalText(form, "note", "Note", 1000);
   if (verdict === "REJECTED" && !note) {
@@ -193,7 +199,7 @@ export function reviewEvidence(actor: Actor, evidenceRef: string, form: FormData
   }
   return change(actor, "reviewEvidence", async (tx) => {
     const evidence = await tx.complianceEvidence.findFirst({
-      where: { externalId: evidenceRef, organizationId: actor.organizationId },
+      where: { externalId: evidenceRef, organizationId: actor.operatorOrganizationId },
       include: { _count: { select: { files: { where: { status: "STORED" } } } } },
     });
     if (!evidence) {
@@ -225,6 +231,7 @@ export function reviewEvidence(actor: Actor, evidenceRef: string, form: FormData
       action: `evidence.${words(verdict)}`,
       entityType: "evidence",
       entityId: evidenceRef,
+      related: await batchRefs(tx, batchIds),
       summary: `${verdict === "VERIFIED" ? "Verified" : "Rejected"} evidence ${evidenceRef}`,
       details: { from: status, note },
     });
@@ -246,7 +253,7 @@ export const RISK_CRITERIA = {
   informationReliability: "Reliability of the information provided",
 } as const;
 
-export function assessRisk(actor: Actor, batchRef: string, form: FormData) {
+export async function assessRisk(actor: Actor, batchRef: string, form: FormData) {
   const countryRisk = choice(form, "countryRisk", "Country risk", CountryRiskLevel);
   const conclusion = choice(form, "conclusion", "Conclusion", RiskConclusion);
   const notes = optionalText(form, "notes", "Notes");
@@ -262,7 +269,7 @@ export function assessRisk(actor: Actor, batchRef: string, form: FormData) {
       orderBy: { createdAt: "desc" },
       include: { mitigations: { orderBy: { createdAt: "asc" } } },
     });
-    const externalId = await nextExternalId(tx, actor.organizationId, "RA");
+    const externalId = await nextExternalId(tx, actor.operatorOrganizationId, "RA");
     await tx.eudrRiskAssessment.create({
       data: {
         externalId,
@@ -273,7 +280,7 @@ export function assessRisk(actor: Actor, batchRef: string, form: FormData) {
         notes,
         assessedBy: actor.name,
         assessedAt: new Date(),
-        organizationId: actor.organizationId,
+        organizationId: actor.operatorOrganizationId,
         // Carry measures forward so a new assessment cannot drop one that is still open.
         mitigations: {
           create: previous?.mitigations.map(({ description, status, owner, dueDate, completedAt, outcome }) => ({ description, status, owner, dueDate, completedAt, outcome })) ?? [],
@@ -283,7 +290,7 @@ export function assessRisk(actor: Actor, batchRef: string, form: FormData) {
     await audit(tx, actor, {
       action: "risk.assessed",
       entityType: "risk_assessment",
-      entityId: externalId,
+      entityId: externalId, related: [batchRef],
       summary: `Assessed ${batchRef} as ${words(conclusion)} risk`,
       details: { batch: batchRef, countryRisk, conclusion, criteria, notes, replaces: previous?.externalId ?? null },
     });
@@ -300,7 +307,7 @@ async function latestAssessment(tx: Tx, batchId: string) {
   return assessment;
 }
 
-export function addMitigation(actor: Actor, batchRef: string, form: FormData) {
+export async function addMitigation(actor: Actor, batchRef: string, form: FormData) {
   const data = {
     description: text(form, "description", "Measure", 1000),
     owner: optionalText(form, "owner", "Owner", 200),
@@ -311,12 +318,12 @@ export function addMitigation(actor: Actor, batchRef: string, form: FormData) {
     await assertBatchesEditable(tx, [batch.id]);
     const assessment = await latestAssessment(tx, batch.id);
     await tx.riskMitigationMeasure.create({ data: { ...data, riskAssessmentId: assessment.id } });
-    await audit(tx, actor, { action: "mitigation.added", entityType: "risk_assessment", entityId: assessment.externalId, summary: `Added a mitigation measure for ${batchRef}`, details: diff({}, data) });
+    await audit(tx, actor, { action: "mitigation.added", entityType: "risk_assessment", entityId: assessment.externalId, related: [batchRef], summary: `Added a mitigation measure for ${batchRef}`, details: diff({}, data) });
     await batchesChanged(tx, actor, [batch.id], "a mitigation measure was added");
   });
 }
 
-export function closeMitigation(actor: Actor, batchRef: string, measureId: string, form: FormData) {
+export async function closeMitigation(actor: Actor, batchRef: string, measureId: string, form: FormData) {
   const outcome = text(form, "outcome", "Outcome", 1000);
   return change(actor, "assessRisk", async (tx) => {
     const batch = await findBatch(tx, actor, batchRef);
@@ -332,7 +339,7 @@ export function closeMitigation(actor: Actor, batchRef: string, measureId: strin
     await audit(tx, actor, {
       action: "mitigation.completed",
       entityType: "risk_assessment",
-      entityId: assessment.externalId,
+      entityId: assessment.externalId, related: [batchRef],
       summary: `Completed a mitigation measure for ${batchRef}`,
       details: { description: measure.description, outcome },
     });
@@ -342,7 +349,7 @@ export function closeMitigation(actor: Actor, batchRef: string, measureId: strin
 
 // --- Due diligence statements ----------------------------------------------
 
-export function createStatement(actor: Actor, batchRef: string, form: FormData) {
+export async function createStatement(actor: Actor, batchRef: string, form: FormData) {
   const data = {
     operatorRole: choice(form, "operatorRole", "Your role", EudrOperatorRole),
     activityType: choice(form, "activityType", "Activity", EudrActivityType),
@@ -358,7 +365,7 @@ export function createStatement(actor: Actor, batchRef: string, form: FormData) 
     }
     await assertBatchesEditable(tx, [batch.id]);
     const assessment = await tx.eudrRiskAssessment.findFirst({ where: { batchId: batch.id }, orderBy: { createdAt: "desc" } });
-    const externalId = await nextExternalId(tx, actor.organizationId, "DDS");
+    const externalId = await nextExternalId(tx, actor.operatorOrganizationId, "DDS");
     await tx.dueDiligenceStatement.create({
       data: {
         ...data,
@@ -367,18 +374,18 @@ export function createStatement(actor: Actor, batchRef: string, form: FormData) 
         commodity: batch.eudrCommodity,
         hsCode: batch.hsCode,
         riskAssessmentId: assessment?.id ?? null,
-        organizationId: actor.organizationId,
+        organizationId: actor.operatorOrganizationId,
         batches: { create: { batchId: batch.id } },
       },
     });
-    await audit(tx, actor, { action: "statement.created", entityType: "statement", entityId: externalId, summary: `Drafted statement ${externalId} for ${batchRef}`, details: { ...data, batch: batchRef } });
+    await audit(tx, actor, { action: "statement.created", entityType: "statement", entityId: externalId, related: [batchRef], summary: `Drafted statement ${externalId} for ${batchRef}`, details: { ...data, batch: batchRef } });
     await batchesChanged(tx, actor, [batch.id], `statement ${externalId} was added`);
     return externalId;
   });
 }
 
 /** Records what happened to a statement in the EU Information System. Filing itself is done there. */
-export function updateStatement(actor: Actor, statementRef: string, form: FormData) {
+export async function updateStatement(actor: Actor, statementRef: string, form: FormData) {
   const data = {
     status: choice(form, "status", "Status", DdsStatus),
     referenceNumber: optionalText(form, "referenceNumber", "Reference number", 60),
@@ -389,7 +396,7 @@ export function updateStatement(actor: Actor, statementRef: string, form: FormDa
   }
   return change(actor, "manageStatements", async (tx) => {
     const statement = await tx.dueDiligenceStatement.findFirst({
-      where: { externalId: statementRef, organizationId: actor.organizationId },
+      where: { externalId: statementRef, organizationId: actor.operatorOrganizationId },
       include: { batches: true },
     });
     if (!statement) {
@@ -406,14 +413,14 @@ export function updateStatement(actor: Actor, statementRef: string, form: FormDa
       where: { id: statement.id },
       data: { ...data, ...(filed && !statement.submittedAt ? { submittedAt: new Date(), submittedBy: actor.name } : {}) },
     });
-    await audit(tx, actor, { action: "statement.updated", entityType: "statement", entityId: statementRef, summary: `Set statement ${statementRef} to ${words(data.status)}`, details: changes });
+    await audit(tx, actor, { action: "statement.updated", entityType: "statement", entityId: statementRef, related: await batchRefs(tx, batchIds), summary: `Set statement ${statementRef} to ${words(data.status)}`, details: changes });
     await batchesChanged(tx, actor, batchIds, `statement ${statementRef} changed`);
   });
 }
 
 // --- Compliance decision ---------------------------------------------------
 
-export function decideBatch(actor: Actor, batchRef: string, form: FormData) {
+export async function decideBatch(actor: Actor, batchRef: string, form: FormData) {
   const decision = choice(form, "decision", "Decision", { approve: "APPROVED", reject: "REJECTED" } as const);
   const note = optionalText(form, "note", "Note", 1000);
   if (decision === "REJECTED" && !note) {
@@ -440,7 +447,7 @@ export function decideBatch(actor: Actor, batchRef: string, form: FormData) {
         checklist: checklist as unknown as Prisma.InputJsonValue,
         decidedBy: actor.name,
         decidedById: actor.id,
-        organizationId: actor.organizationId,
+        organizationId: actor.operatorOrganizationId,
       },
     });
     await audit(tx, actor, {

@@ -8,14 +8,13 @@ import { Disclosure, Panel } from "@/components/panel";
 import { SectionHeader } from "@/components/section-header";
 import { StatusBadge } from "@/components/status-badge";
 import { roleAccess } from "@/lib/access";
-import { requireActor } from "@/lib/actor";
 import { requireRole } from "@/lib/auth";
 import { can } from "@/lib/workflow/permissions";
 import { getSupplierRecord } from "@/lib/workflow/views";
 
 export default async function SupplierPage({ params }: { params: { id: string } }) {
-  const [user, actor] = await Promise.all([requireRole(roleAccess.suppliers), requireActor()]);
-  const supplier = await getSupplierRecord(actor, params.id);
+  const user = await requireRole(roleAccess.suppliers);
+  const supplier = await getSupplierRecord(user, params.id);
   if (!supplier) {
     notFound();
   }
@@ -24,11 +23,11 @@ export default async function SupplierPage({ params }: { params: { id: string } 
     <DashboardShell user={user}>
       <div className="space-y-6">
         <SectionHeader eyebrow={supplier.externalId} title={supplier.name} description={supplier.country} />
-        {can(actor.role, "manageSuppliers") ? <Panel title="Details"><SupplierForm supplier={supplier} /></Panel> : null}
+        {can(user.role, "manageSuppliers") ? <Panel title="Details"><SupplierForm supplier={supplier} /></Panel> : null}
         <Panel title="Supplier-wide evidence">
           <p className="mb-4 text-sm text-slate-600">Licences and certificates here count towards every batch from this supplier.</p>
-          <EvidenceList items={supplier.complianceEvidence} canReview={can(actor.role, "reviewEvidence")} />
-          {can(actor.role, "uploadEvidence") ? (
+          <EvidenceList items={supplier.complianceEvidence} canReview={can(user.role, "reviewEvidence")} />
+          {can(user.role, "uploadEvidence") ? (
             <Disclosure label="Add evidence"><EvidenceForm targets={[[`supplier:${supplier.externalId}`, `${supplier.name}, all batches`]]} /></Disclosure>
           ) : null}
         </Panel>

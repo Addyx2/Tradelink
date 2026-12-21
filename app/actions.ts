@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireActor, type Actor } from "@/lib/actor";
+import { requireUser, type AppSessionUser as Actor } from "@/lib/auth";
 import { WorkflowError } from "@/lib/workflow/errors";
 import * as eudr from "@/lib/workflow/eudr";
 import * as records from "@/lib/workflow/records";
@@ -14,7 +14,7 @@ export interface ActionState {
 }
 
 async function run<T>(work: (actor: Actor) => Promise<T>, next?: (result: T) => string): Promise<ActionState> {
-  const actor = await requireActor();
+  const actor = await requireUser();
   let result: T;
   try {
     result = await work(actor);

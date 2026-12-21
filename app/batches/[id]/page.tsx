@@ -11,7 +11,6 @@ import { Disclosure, Panel } from "@/components/panel";
 import { SectionHeader } from "@/components/section-header";
 import { StatusBadge } from "@/components/status-badge";
 import { roleAccess } from "@/lib/access";
-import { requireActor } from "@/lib/actor";
 import { requireRole } from "@/lib/auth";
 import { isComplete } from "@/lib/workflow/checklist";
 import { RISK_CRITERIA } from "@/lib/workflow/eudr";
@@ -22,15 +21,15 @@ const checkOptions: Array<[string, string]> = [["", "Not checked"], ["yes", "Yes
 const checkValue = (value: boolean | null) => (value === null ? "" : value ? "yes" : "no");
 
 export default async function BatchPage({ params }: { params: { id: string } }) {
-  const [user, actor] = await Promise.all([requireRole(roleAccess.batches), requireActor()]);
-  const workspace = await getBatchWorkspace(actor, params.id);
+  const user = await requireRole(roleAccess.batches);
+  const workspace = await getBatchWorkspace(user, params.id);
   if (!workspace) {
     notFound();
   }
   const { batch, checklist, evidence, otherPlots } = workspace;
   const id = batch.externalId;
   const released = batch.shipments.find(({ shipment }) => shipment.releasedAt)?.shipment;
-  const allowed = (permission: Parameters<typeof can>[1]) => !released && can(actor.role, permission);
+  const allowed = (permission: Parameters<typeof can>[1]) => !released && can(user.role, permission);
   const [assessment, ...olderAssessments] = batch.riskAssessments;
   const complete = isComplete(checklist);
   const inScope = batch.eudrCommodity !== null;
@@ -276,7 +275,7 @@ export default async function BatchPage({ params }: { params: { id: string } }) 
           </>
         ) : null}
 
-        {can(actor.role, "viewAuditLog") ? <Link href={`/audit?record=${encodeURIComponent(id)}`} className="btn-secondary">See the audit log for this batch</Link> : null}
+        {can(user.role, "viewAuditLog") ? <Link href={`/audit?record=${encodeURIComponent(id)}`} className="btn-secondary">See the audit log for this batch</Link> : null}
       </div>
     </DashboardShell>
   );

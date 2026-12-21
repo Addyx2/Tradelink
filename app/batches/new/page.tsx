@@ -5,15 +5,14 @@ import { listSupplierOptions } from "@/lib/workflow/views";
 import { Panel } from "@/components/panel";
 import { SectionHeader } from "@/components/section-header";
 import { requireUser } from "@/lib/auth";
-import { requireActor } from "@/lib/actor";
 import { can } from "@/lib/workflow/permissions";
 
 export default async function NewBatchPage() {
-  const [user, actor] = await Promise.all([requireUser(), requireActor()]);
-  if (!can(actor.role, "manageBatches")) {
+  const user = await requireUser();
+  if (!can(user.role, "manageBatches")) {
     redirect("/forbidden");
   }
-  const suppliers = await listSupplierOptions(actor);
+  const suppliers = await listSupplierOptions(user);
 
   return (
     <DashboardShell user={user}>

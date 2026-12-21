@@ -600,6 +600,8 @@ model AuditLog {
   entityType     String
   // The record's external id, e.g. BAT-2401.
   entityId       String
+  // Every record this entry concerns, including entityId, so a batch shows its evidence and plots too.
+  relatedIds     String[]
   summary        String
   details        Json?
   organizationId String
@@ -607,7 +609,7 @@ model AuditLog {
   createdAt      DateTime     @default(now())
 
   @@index([organizationId, createdAt])
-  @@index([organizationId, entityType, entityId])
+  @@index([relatedIds], type: Gin)
 }
 
 model Account {

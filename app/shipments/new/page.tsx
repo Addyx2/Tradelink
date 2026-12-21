@@ -5,15 +5,14 @@ import { getShipmentOptions } from "@/lib/workflow/views";
 import { Panel } from "@/components/panel";
 import { SectionHeader } from "@/components/section-header";
 import { requireUser } from "@/lib/auth";
-import { requireActor } from "@/lib/actor";
 import { can } from "@/lib/workflow/permissions";
 
 export default async function NewShipmentPage() {
-  const [user, actor] = await Promise.all([requireUser(), requireActor()]);
-  if (!can(actor.role, "manageShipments")) {
+  const user = await requireUser();
+  if (!can(user.role, "manageShipments")) {
     redirect("/forbidden");
   }
-  const options = await getShipmentOptions(actor);
+  const options = await getShipmentOptions(user);
 
   return (
     <DashboardShell user={user}>

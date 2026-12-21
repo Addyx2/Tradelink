@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import type { Actor } from "@/lib/actor";
+import type { AppSessionUser as Actor } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { WorkflowError } from "@/lib/workflow/errors";
 import { can, type Permission } from "@/lib/workflow/permissions";
@@ -13,7 +13,7 @@ export function assertCan(actor: Actor, permission: Permission) {
 }
 
 /** Runs a change and its audit entries as one unit: either both are saved or neither is. */
-export function change<T>(actor: Actor, permission: Permission, work: (tx: Tx) => Promise<T>): Promise<T> {
+export async function change<T>(actor: Actor, permission: Permission, work: (tx: Tx) => Promise<T>): Promise<T> {
   assertCan(actor, permission);
   return prisma.$transaction(work, { timeout: 20_000, maxWait: 10_000 });
 }
@@ -23,18 +23,21 @@ export interface AuditEntry {
   entityType: "supplier" | "batch" | "plot" | "evidence" | "risk_assessment" | "statement" | "shipment" | "ebdl" | "file";
   entityId: string;
   summary: string;
+  /** Other records this change concerns, so that it shows up when the log is filtered to them. */
+  related?: string[];
   details?: Prisma.InputJsonValue;
 }
 
-export async function audit(tx: Tx, actor: Actor, entry: AuditEntry) {
+export async function audit(tx: Tx, actor: Actor, { related = [], ...entry }: AuditEntry) {
   await tx.auditLog.create({
     data: {
       ...entry,
+      relatedIds: [...new Set([entry.entityId, ...related])],
       actorId: actor.id,
       actorName: actor.name,
       actorEmail: actor.email,
       actorRole: actor.role,
-      organizationId: actor.organizationId,
+      organizationId: actor.operatorOrganizationId,
     },
   });
 }

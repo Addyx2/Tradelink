@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getActor, type Actor } from "@/lib/actor";
+import { getSession, type AppSessionUser as Actor } from "@/lib/auth";
 import { WorkflowError } from "@/lib/workflow/errors";
 
 /** Runs an API handler for a signed-in person and turns workflow errors into readable responses. */
@@ -9,7 +9,7 @@ export async function withActor(request: Request, work: (actor: Actor) => Promis
   if (request.method !== "GET" && origin && new URL(origin).host !== (request.headers.get("x-forwarded-host") ?? request.headers.get("host"))) {
     return NextResponse.json({ error: "Request blocked." }, { status: 403 });
   }
-  const actor = await getActor();
+  const actor = (await getSession())?.user;
   if (!actor) {
     return NextResponse.json({ error: "Please sign in again." }, { status: 401 });
   }

@@ -61,7 +61,6 @@ For developers:
 
 1. Email invite and reset links automatically, or add SSO
 2. Connect PostgreSQL and run Prisma migrations
-3. Add evidence upload, audit logs, and approval workflows
 4. Add map visualization and live telemetry ingestion
 5. Add alert delivery via email, SMS, or in-app notifications
 
@@ -78,6 +77,24 @@ Tradelink models Regulation (EU) 2023/1115 (EUDR) alongside the batch-level comp
 - `Batch.eudrCommodity` / `hsCode` / `netMassKg` — whether a batch is in EUDR scope (null commodity means out of scope)
 
 Suppliers only see the EUDR records linked to their own batches.
+
+## Records, evidence and release
+
+People can enter suppliers, batches, plots, bills of lading and shipments. A trade then moves through these steps:
+
+1. The supplier or staff add plots and upload evidence to a batch.
+2. A compliance officer reviews the evidence, records plot checks, the risk assessment and the due diligence statement.
+3. The batch page shows a release checklist (`lib/workflow/checklist.ts`). Compliance can approve once every item passes.
+4. A trademaster releases the shipment when all its batches are approved and its bill of lading has a file. Releasing issues the bill, shows it to the client, and locks the batches.
+
+Changing anything an approval relied on sends the batch back to review. Changing a released batch means withdrawing the release first. The checklist runs again at release, so evidence that expired after approval blocks it.
+
+- `lib/workflow/permissions.ts` lists which roles may make each change.
+- `lib/workflow/files.ts` stores uploads in Postgres, up to 25 MB each. It is the only file to change to move them to R2 or S3.
+- `AuditLog` records every change made through these workflows in the same transaction as the change. A database trigger blocks edits and deletes. Team and sign-in changes are not in it yet.
+- Tradelink does not file statements with the EU Information System. File them there, then record the reference and verification numbers.
+
+`npm test` skips the database tests. To run them against a migrated local database: `RUN_DB_TESTS=1 npm test`.
 
 ## Copilot
 
