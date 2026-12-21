@@ -1,3 +1,4 @@
+import { roleAccess } from "@/lib/access";
 import type { AppSessionUser } from "@/lib/auth";
 import type { BatchWithSupplier, DashboardMetrics, Shipment, UserRole } from "@/lib/types";
 
@@ -29,13 +30,14 @@ export interface RoleCopilotConfig {
 }
 
 export const navigationItems: NavigationItem[] = [
-  { href: "/", label: "Dashboard", roles: ["trademaster", "trade_officer_compliance", "trade_officer_inspection", "supplier", "client"] },
-  { href: "/shipments", label: "Shipments", roles: ["trademaster", "trade_officer_compliance", "trade_officer_inspection", "client"] },
-  { href: "/batches", label: "Batches & Compliance", roles: ["trademaster", "trade_officer_compliance", "trade_officer_inspection", "supplier"] },
-  { href: "/eudr", label: "EUDR Compliance", roles: ["trademaster", "trade_officer_compliance", "trade_officer_inspection", "supplier"] },
-  { href: "/documents", label: "eBDL Documents", roles: ["trademaster", "trade_officer_compliance", "client"] },
-  { href: "/suppliers", label: "Suppliers", roles: ["trademaster", "trade_officer_compliance", "trade_officer_inspection"] },
-  { href: "/copilot", label: "Copilot", roles: ["trademaster", "trade_officer_compliance", "trade_officer_inspection", "supplier", "client"] },
+  { href: "/", label: "Dashboard", roles: roleAccess.dashboard },
+  { href: "/shipments", label: "Shipments", roles: roleAccess.shipments },
+  { href: "/batches", label: "Batches & Compliance", roles: roleAccess.batches },
+  { href: "/eudr", label: "EUDR Compliance", roles: roleAccess.eudr },
+  { href: "/documents", label: "eBDL Documents", roles: roleAccess.documents },
+  { href: "/suppliers", label: "Suppliers", roles: roleAccess.suppliers },
+  { href: "/copilot", label: "Copilot", roles: roleAccess.copilot },
+  { href: "/team", label: "Team & Access", roles: roleAccess.team },
 ];
 
 export function getNavigationForRole(role: UserRole) {
@@ -160,15 +162,14 @@ export function getRoleMetrics(user: AppSessionUser, metrics: DashboardMetrics, 
       ];
     }
     case "supplier": {
-      const supplierBatches = batches.filter((batch) => batch.supplier?.name === user.organizationName);
-      const readyCount = supplierBatches.filter((batch) => batch.complianceStatus === "ready").length;
-      const reviewCount = supplierBatches.filter((batch) => batch.complianceStatus === "review").length;
+      const readyCount = batches.filter((batch) => batch.complianceStatus === "ready").length;
+      const reviewCount = batches.filter((batch) => batch.complianceStatus === "review").length;
       return [
-        String(supplierBatches.length),
+        String(batches.length),
         String(readyCount),
-        `${supplierBatches.length ? Math.round(supplierBatches.reduce((total, batch) => total + batch.evidenceComplete, 0) / supplierBatches.length) : 0}%`,
+        `${batches.length ? Math.round(batches.reduce((total, batch) => total + batch.evidenceComplete, 0) / batches.length) : 0}%`,
         String(reviewCount),
-        String(Math.max(supplierBatches.length - readyCount, 0)),
+        String(Math.max(batches.length - readyCount, 0)),
       ];
     }
     case "client": {
@@ -191,26 +192,6 @@ export function getRoleMetrics(user: AppSessionUser, metrics: DashboardMetrics, 
         String(metrics.atRiskShipments),
         `${metrics.evidenceCompletionRate}%`,
       ];
-  }
-}
-
-export function getDashboardShipmentsForRole(user: AppSessionUser, shipments: Shipment[]) {
-  switch (user.role) {
-    case "client":
-      return shipments.filter((shipment) => shipment.status !== "customs_hold");
-    default:
-      return shipments;
-  }
-}
-
-export function getDashboardBatchesForRole(user: AppSessionUser, batches: BatchWithSupplier[]) {
-  switch (user.role) {
-    case "supplier":
-      return batches.filter((batch) => batch.supplier?.name === user.organizationName);
-    case "client":
-      return batches.filter((batch) => batch.complianceStatus !== "blocked");
-    default:
-      return batches;
   }
 }
 

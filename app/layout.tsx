@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 import { Sidebar } from "@/components/sidebar";
-import { resolveCurrentUser } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: "Tradelink",
@@ -10,15 +10,19 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
-  const user = await resolveCurrentUser();
+  const session = await getSession();
 
   return (
     <html lang="en">
       <body>
-        <div className="min-h-screen bg-slate-50 text-slate-900 lg:grid lg:grid-cols-[260px_1fr]">
-          <Sidebar user={user} />
-          <main className="p-6 lg:p-10">{children}</main>
-        </div>
+        {session ? (
+          <div className="min-h-screen bg-slate-50 text-slate-900 lg:grid lg:grid-cols-[260px_1fr]">
+            <Sidebar user={session.user} />
+            <main className="min-w-0 p-6 lg:p-10">{children}</main>
+          </div>
+        ) : (
+          <main className="min-h-screen p-6 lg:p-10">{children}</main>
+        )}
       </body>
     </html>
   );

@@ -66,7 +66,7 @@ export interface Supplier {
 }
 
 export interface BatchWithSupplier extends Batch {
-  supplier: Supplier | null;
+  supplier: Pick<Supplier, "id" | "name" | "country"> | null;
 }
 
 export interface ShipmentDetails extends Shipment {

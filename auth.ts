@@ -1,78 +1,55 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import { PrismaAdapter } from "@auth/prisma-adapter";
+import { authConfig } from "@/auth.config";
+import { verifyPassword } from "@/lib/password";
 import { prisma } from "@/lib/prisma";
-import { getDemoUser, isUserRole } from "@/lib/auth";
 
-function toAppRole(role: string) {
-  return role.toLowerCase();
+const MAX_FAILED_SIGN_INS = 10;
+const LOCK_MS = 15 * 60 * 1000;
+
+async function recordFailedSignIn(userId: string) {
+  const { failedSignIns } = await prisma.user.update({
+    where: { id: userId },
+    data: { failedSignIns: { increment: 1 } },
+    select: { failedSignIns: true },
+  });
+
+  if (failedSignIns >= MAX_FAILED_SIGN_INS) {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { failedSignIns: 0, lockedUntil: new Date(Date.now() + LOCK_MS) },
+    });
+  }
 }
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
-  adapter: PrismaAdapter(prisma),
-  session: {
-    strategy: "jwt",
-  },
+  ...authConfig,
   providers: [
     Credentials({
-      name: "Demo login",
       credentials: {
-        role: { label: "Role", type: "text" },
+        email: { label: "Email", type: "email" },
+        password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
-        const requestedRole = credentials?.role;
-
-        if (typeof requestedRole !== "string" || !isUserRole(requestedRole)) {
+      async authorize({ email, password }) {
+        if (typeof email !== "string" || typeof password !== "string") {
           return null;
         }
 
-        const demoUser = getDemoUser(requestedRole);
-        const dbUser = await prisma.user.findUnique({
-          where: { email: demoUser.email },
-          include: { organization: true },
-        });
+        const user = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
+        const passwordMatches = await verifyPassword(password, user?.password);
 
-        if (!dbUser) {
-          return {
-            id: demoUser.id,
-            name: demoUser.name,
-            email: demoUser.email,
-            role: demoUser.role,
-            organizationName: demoUser.organizationName,
-          };
+        if (!user || user.disabledAt || (user.lockedUntil && user.lockedUntil > new Date())) {
+          return null;
         }
-        const appRole = toAppRole(dbUser.role);
 
-        return {
-          id: dbUser.id,
-          name: dbUser.name,
-          email: dbUser.email,
-          role: isUserRole(appRole) ? appRole : demoUser.role,
-          organizationName: dbUser.organization.name,
-        };
+        if (!passwordMatches) {
+          await recordFailedSignIn(user.id);
+          return null;
+        }
+
+        await prisma.user.update({ where: { id: user.id }, data: { failedSignIns: 0, lockedUntil: null } });
+        return { id: user.id, sessionVersion: user.sessionVersion };
       },
     }),
   ],
-  callbacks: {
-    async jwt({ token, user }) {
-      if (user) {
-        token.role = typeof user.role === "string" ? user.role : undefined;
-        token.organizationName = typeof user.organizationName === "string" ? user.organizationName : undefined;
-      }
-
-      return token;
-    },
-    async session({ session, token }) {
-      if (session.user) {
-        session.user.id = typeof token.sub === "string" ? token.sub : "";
-        session.user.role = typeof token.role === "string" && isUserRole(token.role) ? token.role : "client";
-        session.user.organizationName = typeof token.organizationName === "string" ? token.organizationName : "";
-      }
-
-      return session;
-    },
-  },
-  pages: {
-    signIn: "/sign-in",
-  },
 });

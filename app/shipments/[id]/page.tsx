@@ -1,30 +1,21 @@
-import { RoleLink } from "@/components/role-query-links";
+import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { SectionHeader } from "@/components/section-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireRole } from "@/lib/auth";
 import { roleAccess } from "@/lib/access";
-import { getDashboardBatchesForRole, getDashboardShipmentsForRole } from "@/lib/role-config";
 import { getShipmentDetails } from "@/lib/queries";
 import { notFound } from "next/navigation";
 
-export default async function ShipmentDetailPage({ params, searchParams }: { params: { id: string }; searchParams?: { role?: string } }) {
-  const user = await requireRole(roleAccess.shipmentDetail, searchParams?.role);
-  const shipment = await getShipmentDetails(params.id);
+export default async function ShipmentDetailPage({ params }: { params: { id: string } }) {
+  const user = await requireRole(roleAccess.shipmentDetail);
+  const shipment = await getShipmentDetails(user, params.id);
 
   if (!shipment) {
     notFound();
   }
 
-  const visibleShipments = getDashboardShipmentsForRole(user, [shipment]);
-  const visibleShipment = visibleShipments[0];
-
-  if (!visibleShipment) {
-    notFound();
-  }
-
-  const batches = getDashboardBatchesForRole(user, shipment.batches);
-  const ebdl = user.role === "trade_officer_inspection" ? null : shipment.ebdl;
+  const { batches, ebdl } = shipment;
 
   return (
     <DashboardShell user={user}>
@@ -120,7 +111,7 @@ export default async function ShipmentDetailPage({ params, searchParams }: { par
               <div className="card p-6">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-lg font-semibold text-slate-950">eBDL record</h3>
-                  <RoleLink href="/documents" role={user.role} className="text-sm font-medium text-ocean hover:text-sky-900">Open documents</RoleLink>
+                  <Link href="/documents" className="text-sm font-medium text-ocean hover:text-sky-900">Open documents</Link>
                 </div>
                 <dl className="mt-4 space-y-3 text-sm">
                   <div className="flex justify-between gap-4"><dt className="text-slate-500">Document</dt><dd className="font-medium text-slate-950">{ebdl.id}</dd></div>

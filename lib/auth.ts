@@ -1,6 +1,8 @@
-import { cookies } from "next/headers";
+import { cache } from "react";
 import { redirect } from "next/navigation";
+import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
 import type { UserRole } from "@/lib/types";
 
 export interface AppSessionUser {
@@ -8,119 +10,102 @@ export interface AppSessionUser {
   name: string;
   email: string;
   role: UserRole;
+  organizationId: string;
   organizationName: string;
+  /**
+   * The trading organization whose records this user works with. For staff this is
+   * their own organization. For suppliers and clients it is the one that invited them.
+   */
+  operatorOrganizationId: string;
+  /** The Supplier record this user's organization signs in as, if any. */
+  supplierId: string | null;
 }
 
 export interface AuthSession {
   user: AppSessionUser;
 }
 
-export const SESSION_COOKIE_NAME = "tradelink-role";
-
-const demoUsers: Record<UserRole, AppSessionUser> = {
-  trademaster: {
-    id: "USR-001",
-    name: "Ama Mensah",
-    email: "ama@giants.earth",
-    role: "trademaster",
-    organizationName: "Giants.earth",
-  },
-  trade_officer_compliance: {
-    id: "USR-002",
-    name: "Jonas Ritter",
-    email: "jonas@giants.earth",
-    role: "trade_officer_compliance",
-    organizationName: "Giants.earth",
-  },
-  trade_officer_inspection: {
-    id: "USR-003",
-    name: "Nadia Okoro",
-    email: "nadia@giants.earth",
-    role: "trade_officer_inspection",
-    organizationName: "Giants.earth",
-  },
-  supplier: {
-    id: "USR-004",
-    name: "Kojo Supplier",
-    email: "kojo@atlasagro.example",
-    role: "supplier",
-    organizationName: "Atlas Agro Forestry",
-  },
-  client: {
-    id: "USR-005",
-    name: "Elena Fischer",
-    email: "elena@northatlanticfoods.example",
-    role: "client",
-    organizationName: "North Atlantic Foods GmbH",
-  },
-};
-
-export function isUserRole(value: string): value is UserRole {
-  return value in demoUsers;
+export function isPartnerRole(role: UserRole) {
+  return role === "supplier" || role === "client";
 }
 
-export function getAllDemoUsers() {
-  return Object.values(demoUsers);
-}
+/** The signed-in user as the database has them now, or null. */
+export const getSession = cache(async (): Promise<AuthSession | null> => {
+  const session = await auth();
 
-export function getDemoUser(role?: string): AppSessionUser {
-  if (role && isUserRole(role)) {
-    return demoUsers[role];
+  if (!session?.user?.id) {
+    return null;
   }
 
-  return demoUsers.trademaster;
-}
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    include: { organization: { include: { supplierAccount: { select: { id: true } } } } },
+  });
 
-export async function getSession(): Promise<AuthSession | null> {
-  const nextAuthSession = await auth();
-
-  if (nextAuthSession?.user?.email && nextAuthSession.user.role && isUserRole(nextAuthSession.user.role)) {
-    return {
-      user: {
-        id: nextAuthSession.user.id,
-        name: nextAuthSession.user.name ?? nextAuthSession.user.email,
-        email: nextAuthSession.user.email,
-        role: nextAuthSession.user.role,
-        organizationName: nextAuthSession.user.organizationName ?? "",
-      },
-    };
+  if (!user || user.disabledAt || user.sessionVersion !== session.user.sessionVersion) {
+    return null;
   }
 
-  const cookieStore = await cookies();
-  const roleFromCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const role = user.role.toLowerCase() as UserRole;
+  const { organization } = user;
 
-  if (roleFromCookie && isUserRole(roleFromCookie)) {
-    return { user: demoUsers[roleFromCookie] };
+  // Staff roles only exist inside a trading organization.
+  if (organization.managedById && !isPartnerRole(role)) {
+    return null;
   }
 
-  return null;
-}
+  return {
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role,
+      organizationId: organization.id,
+      organizationName: organization.name,
+      operatorOrganizationId: organization.managedById ?? organization.id,
+      supplierId: role === "supplier" ? (organization.supplierAccount?.id ?? null) : null,
+    },
+  };
+});
 
-export async function resolveCurrentUser(roleOverride?: string): Promise<AppSessionUser> {
-  if (roleOverride && isUserRole(roleOverride)) {
-    return demoUsers[roleOverride];
-  }
-
+/** For pages and server actions: redirects to sign-in when signed out. */
+export async function requireUser(): Promise<AppSessionUser> {
   const session = await getSession();
-  return session?.user ?? demoUsers.trademaster;
-}
 
-export async function requireUser(roleOverride?: string): Promise<AppSessionUser> {
-  const user = await resolveCurrentUser(roleOverride);
-
-  if (!user) {
+  if (!session) {
     redirect("/sign-in");
   }
 
-  return user;
+  return session.user;
 }
 
-export async function requireRole(allowedRoles: UserRole[], roleOverride?: string): Promise<AppSessionUser> {
-  const user = await requireUser(roleOverride);
+/** For pages and server actions: also redirects when the role is not allowed. */
+export async function requireRole(allowedRoles: readonly UserRole[]): Promise<AppSessionUser> {
+  const user = await requireUser();
 
   if (!allowedRoles.includes(user.role)) {
     redirect("/forbidden");
   }
 
   return user;
+}
+
+/** For API routes: answers 401 or 403 instead of redirecting. */
+export function withRole<Context = unknown>(
+  allowedRoles: readonly UserRole[],
+  handler: (user: AppSessionUser, request: Request, context: Context) => Promise<Response>,
+) {
+  return async (request: Request, context: Context): Promise<Response> => {
+    const session = await getSession();
+
+    if (!session) {
+      return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+    }
+
+    if (!allowedRoles.includes(session.user.role)) {
+      return NextResponse.json({ error: "You do not have access to this" }, { status: 403 });
+    }
+
+    return handler(session.user, request, context);
+  };
 }

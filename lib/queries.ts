@@ -1,208 +1,130 @@
 import { Prisma } from "@prisma/client";
-import { batches, complianceEvidence, dueDiligenceStatements, ebdlRecords, productionPlots, riskAssessments, getBatchById, getEbdlById, getShipmentById, getSupplierById, metrics, shipments, suppliers } from "@/lib/data";
+import { batchScope, documentScope, evidenceScope, plotScope, riskAssessmentScope, shipmentScope, statementScope, supplierScope } from "@/lib/access";
+import type { AppSessionUser } from "@/lib/auth";
 import { calculateDashboardMetrics, mapBatchRecord, mapComplianceEvidenceRecord, mapDueDiligenceStatementRecord, mapProductionPlotRecord, mapRiskAssessmentRecord, mapDocumentRecord, mapShipmentDetailsRecord, mapShipmentRecord, mapSupplierRecord } from "@/lib/mappers";
 import { prisma } from "@/lib/prisma";
-import type { Batch, BatchWithSupplier, DashboardMetrics, EbdlRecord, EudrOverview, Shipment, ShipmentDetails, Supplier } from "@/lib/types";
+import type { BatchWithSupplier, DashboardMetrics, EbdlRecord, EudrOverview, Shipment, ShipmentDetails, Supplier } from "@/lib/types";
 
-const shipmentInclude = {
-  alerts: { orderBy: { createdAt: "desc" as const } },
-  ebdlRecord: true,
-  telemetryEvents: { orderBy: { timestamp: "desc" as const } },
-  shipmentBatches: {
-    include: {
-      batch: {
-        include: {
-          supplier: true,
-        },
-      },
-    },
-  },
-} satisfies Prisma.ShipmentInclude;
+// Every function takes the signed-in user and returns only what that user may see.
 
-function listShipmentsFromMock(): Shipment[] {
-  return shipments;
+function shipmentInclude(user: AppSessionUser) {
+  return {
+    alerts: { orderBy: { createdAt: "desc" } },
+    ebdlRecord: true,
+    telemetryEvents: { orderBy: { timestamp: "desc" } },
+    shipmentBatches: { where: { batch: batchScope(user) }, include: { batch: { include: { supplier: true } } } },
+  } satisfies Prisma.ShipmentInclude;
 }
 
-function getShipmentDetailsFromMock(id: string): ShipmentDetails | null {
-  const shipment = getShipmentById(id);
+type ShipmentRow = Prisma.ShipmentGetPayload<{ include: ReturnType<typeof shipmentInclude> }>;
 
-  if (!shipment) {
+/** Drops linked documents the user could not open on the documents page. */
+async function hideRestrictedDocuments(user: AppSessionUser, rows: ShipmentRow[]): Promise<ShipmentRow[]> {
+  const linkedIds = rows.flatMap((row) => row.ebdlRecordId ?? []);
+  const visible = await prisma.ebdlRecord.findMany({
+    where: { AND: [documentScope(user), { id: { in: linkedIds } }] },
+    select: { id: true },
+  });
+  const visibleIds = new Set(visible.map(({ id }) => id));
+
+  return rows.map((row) => (row.ebdlRecordId && visibleIds.has(row.ebdlRecordId) ? row : { ...row, ebdlRecord: null }));
+}
+
+export async function listShipments(user: AppSessionUser): Promise<Shipment[]> {
+  const rows = await prisma.shipment.findMany({
+    where: shipmentScope(user),
+    orderBy: { eta: "asc" },
+    include: shipmentInclude(user),
+  });
+
+  return (await hideRestrictedDocuments(user, rows)).map(mapShipmentRecord);
+}
+
+export async function getShipmentDetails(user: AppSessionUser, id: string): Promise<ShipmentDetails | null> {
+  const row = await prisma.shipment.findFirst({
+    where: { AND: [shipmentScope(user), { externalId: id }] },
+    include: shipmentInclude(user),
+  });
+
+  if (!row) {
     return null;
   }
 
-  const linkedBatches = shipment.batchIds
-    .map((batchId) => getBatchById(batchId))
-    .filter((batch): batch is NonNullable<typeof batch> => Boolean(batch))
-    .map((batch) => ({
-      ...batch,
-      supplier: getSupplierById(batch.supplierId) ?? null,
-    }));
-
-  return {
-    ...shipment,
-    ebdl: getEbdlById(shipment.ebdlId) ?? null,
-    batches: linkedBatches,
-  };
+  const [visibleRow] = await hideRestrictedDocuments(user, [row]);
+  const details = mapShipmentDetailsRecord(visibleRow);
+  return { ...details, batches: details.batches.map((batch) => hidePlotLocation(user, batch)) };
 }
 
-function listBatchesFromMock(): BatchWithSupplier[] {
-  return batches.map((batch) => ({
-    ...batch,
-    supplier: getSupplierById(batch.supplierId) ?? null,
-  }));
+/** Clients do not see where a supplier's plots are. */
+function hidePlotLocation(user: AppSessionUser, batch: BatchWithSupplier): BatchWithSupplier {
+  return user.role === "client" ? { ...batch, coordinates: "" } : batch;
 }
 
-function listDocumentsFromMock(): EbdlRecord[] {
-  return ebdlRecords;
+export async function listBatches(user: AppSessionUser): Promise<BatchWithSupplier[]> {
+  const rows = await prisma.batch.findMany({
+    where: batchScope(user),
+    orderBy: { externalId: "asc" },
+    include: { supplier: true },
+  });
+
+  return rows.map((row) => hidePlotLocation(user, mapBatchRecord(row)));
 }
 
-function listSuppliersFromMock(): Supplier[] {
-  return suppliers;
+export async function listDocuments(user: AppSessionUser): Promise<EbdlRecord[]> {
+  const rows = await prisma.ebdlRecord.findMany({
+    where: documentScope(user),
+    orderBy: { issueDate: "desc" },
+  });
+
+  return rows.map(mapDocumentRecord);
 }
 
-function listDashboardMetricsFromMock(): DashboardMetrics {
-  return metrics;
+export async function listSuppliers(user: AppSessionUser): Promise<Supplier[]> {
+  const rows = await prisma.supplier.findMany({
+    where: supplierScope(user),
+    orderBy: { name: "asc" },
+  });
+
+  return rows.map(mapSupplierRecord);
 }
 
-function isPrismaUnavailable(error: unknown) {
-  return error instanceof Error;
-}
-
-export async function listShipments(): Promise<Shipment[]> {
-  try {
-    const rows = await prisma.shipment.findMany({
-      orderBy: { eta: "asc" },
-      include: shipmentInclude,
-    });
-
-    return rows.map(mapShipmentRecord);
-  } catch (error) {
-    if (isPrismaUnavailable(error)) {
-      return listShipmentsFromMock();
-    }
-
-    throw error;
-  }
-}
-
-export async function getShipmentDetails(id: string): Promise<ShipmentDetails | null> {
-  try {
-    const row = await prisma.shipment.findFirst({
-      where: { externalId: id },
-      include: shipmentInclude,
-    });
-
-    return row ? mapShipmentDetailsRecord(row) : null;
-  } catch (error) {
-    if (isPrismaUnavailable(error)) {
-      return getShipmentDetailsFromMock(id);
-    }
-
-    throw error;
-  }
-}
-
-export async function listBatches(): Promise<BatchWithSupplier[]> {
-  try {
-    const rows = await prisma.batch.findMany({
-      orderBy: { externalId: "asc" },
-      include: { supplier: true },
-    });
-
-    return rows.map(mapBatchRecord);
-  } catch (error) {
-    if (isPrismaUnavailable(error)) {
-      return listBatchesFromMock();
-    }
-
-    throw error;
-  }
-}
-
-export async function listDocuments(): Promise<EbdlRecord[]> {
-  try {
-    const rows = await prisma.ebdlRecord.findMany({
-      orderBy: { issueDate: "desc" },
-    });
-
-    return rows.map(mapDocumentRecord);
-  } catch (error) {
-    if (isPrismaUnavailable(error)) {
-      return listDocumentsFromMock();
-    }
-
-    throw error;
-  }
-}
-
-export async function listSuppliers(): Promise<Supplier[]> {
-  try {
-    const rows = await prisma.supplier.findMany({
-      orderBy: { name: "asc" },
-    });
-
-    return rows.map(mapSupplierRecord);
-  } catch (error) {
-    if (isPrismaUnavailable(error)) {
-      return listSuppliersFromMock();
-    }
-
-    throw error;
-  }
-}
-
-export async function listDashboardMetrics(): Promise<DashboardMetrics> {
-  try {
-    const [shipmentRows, batchRows] = await Promise.all([listShipments(), listBatches()]);
-    return calculateDashboardMetrics(shipmentRows, batchRows as Batch[]);
-  } catch (error) {
-    if (isPrismaUnavailable(error)) {
-      return listDashboardMetricsFromMock();
-    }
-
-    throw error;
-  }
+export async function listDashboardMetrics(user: AppSessionUser): Promise<DashboardMetrics> {
+  const [shipmentRows, batchRows] = await Promise.all([listShipments(user), listBatches(user)]);
+  return calculateDashboardMetrics(shipmentRows, batchRows);
 }
 
 const externalIdOnly = { select: { externalId: true } } as const;
 
-export async function getEudrOverview(): Promise<EudrOverview> {
-  try {
-    const [statementRows, plotRows, assessmentRows, evidenceRows] = await Promise.all([
-      prisma.dueDiligenceStatement.findMany({
-        orderBy: { externalId: "asc" },
-        include: { riskAssessment: externalIdOnly, batches: { include: { batch: externalIdOnly } } },
-      }),
-      prisma.productionPlot.findMany({
-        orderBy: { externalId: "asc" },
-        include: { supplier: externalIdOnly, batches: { include: { batch: externalIdOnly } } },
-      }),
-      prisma.eudrRiskAssessment.findMany({
-        orderBy: { externalId: "asc" },
-        include: { batch: externalIdOnly, mitigations: { orderBy: { dueDate: "asc" } } },
-      }),
-      prisma.complianceEvidence.findMany({
-        orderBy: { externalId: "asc" },
-        include: { batch: externalIdOnly, plot: externalIdOnly, supplier: externalIdOnly },
-      }),
-    ]);
+export async function getEudrOverview(user: AppSessionUser): Promise<EudrOverview> {
+  // A statement or plot can also cover another supplier's batches, so filter the links too.
+  const visibleBatches = { where: { batch: batchScope(user) }, include: { batch: externalIdOnly } };
+  const [statementRows, plotRows, assessmentRows, evidenceRows] = await Promise.all([
+    prisma.dueDiligenceStatement.findMany({
+      where: statementScope(user),
+      orderBy: { externalId: "asc" },
+      include: { riskAssessment: externalIdOnly, batches: visibleBatches },
+    }),
+    prisma.productionPlot.findMany({
+      where: plotScope(user),
+      orderBy: { externalId: "asc" },
+      include: { supplier: externalIdOnly, batches: visibleBatches },
+    }),
+    prisma.eudrRiskAssessment.findMany({
+      where: riskAssessmentScope(user),
+      orderBy: { externalId: "asc" },
+      include: { batch: externalIdOnly, mitigations: { orderBy: { dueDate: "asc" } } },
+    }),
+    prisma.complianceEvidence.findMany({
+      where: evidenceScope(user),
+      orderBy: { externalId: "asc" },
+      include: { batch: externalIdOnly, plot: externalIdOnly, supplier: externalIdOnly },
+    }),
+  ]);
 
-    return {
-      statements: statementRows.map(mapDueDiligenceStatementRecord),
-      plots: plotRows.map(mapProductionPlotRecord),
-      riskAssessments: assessmentRows.map(mapRiskAssessmentRecord),
-      evidence: evidenceRows.map(mapComplianceEvidenceRecord),
-    };
-  } catch (error) {
-    if (isPrismaUnavailable(error)) {
-      return {
-        statements: dueDiligenceStatements,
-        plots: productionPlots,
-        riskAssessments,
-        evidence: complianceEvidence,
-      };
-    }
-
-    throw error;
-  }
+  return {
+    statements: statementRows.map(mapDueDiligenceStatementRecord),
+    plots: plotRows.map(mapProductionPlotRecord),
+    riskAssessments: assessmentRows.map(mapRiskAssessmentRecord),
+    evidence: evidenceRows.map(mapComplianceEvidenceRecord),
+  };
 }

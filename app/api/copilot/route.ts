@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { getRoleCopilotConfig } from "@/lib/role-config";
-import { resolveCurrentUser } from "@/lib/auth";
+import { roleAccess } from "@/lib/access";
+import { withRole } from "@/lib/auth";
 
-export async function POST(request: Request) {
-  const body = (await request.json().catch(() => ({}))) as { role?: string; message?: string };
-  const user = await resolveCurrentUser(body.role);
+export const POST = withRole(roleAccess.copilot, async (user, request) => {
+  const body = (await request.json().catch(() => ({}))) as { message?: unknown } | null;
   const config = getRoleCopilotConfig(user);
-  const message = typeof body.message === "string" ? body.message : "";
+  const message = typeof body?.message === "string" ? body.message : "";
 
   return NextResponse.json({
     data: {
@@ -18,4 +18,4 @@ export async function POST(request: Request) {
       safeScope: config.scope,
     },
   });
-}
+});

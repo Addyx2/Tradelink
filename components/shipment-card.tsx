@@ -1,8 +1,8 @@
-import { RoleLink } from "@/components/role-query-links";
+import Link from "next/link";
 import { StatusBadge } from "@/components/status-badge";
-import type { Shipment, UserRole } from "@/lib/types";
+import type { Shipment } from "@/lib/types";
 
-export function ShipmentCard({ shipment, role }: { shipment: Shipment; role: UserRole }) {
+export function ShipmentCard({ shipment }: { shipment: Shipment }) {
   return (
     <div className="card p-5">
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
@@ -35,9 +35,9 @@ export function ShipmentCard({ shipment, role }: { shipment: Shipment; role: Use
       </div>
       <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-4 text-sm">
         <p className="text-slate-600">{shipment.alerts[0]}</p>
-        <RoleLink href={`/shipments/${shipment.id}`} role={role} className="font-medium text-ocean hover:text-sky-900">
+        <Link href={`/shipments/${shipment.id}`} className="font-medium text-ocean hover:text-sky-900">
           View shipment
-        </RoleLink>
+        </Link>
       </div>
     </div>
   );
