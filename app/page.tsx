@@ -10,6 +10,7 @@ import { roleAccess } from "@/lib/access";
 import { getRoleDashboardConfig, getRoleMetrics } from "@/lib/role-config";
 import { calculateDashboardMetrics } from "@/lib/mappers";
 import { listBatches, listShipments } from "@/lib/queries";
+import { getRecommendedActions } from "@/lib/recommended-actions";
 
 export default async function HomePage() {
   const user = await requireRole(roleAccess.dashboard);
@@ -18,6 +19,7 @@ export default async function HomePage() {
   const config = getRoleDashboardConfig(user);
   const metricValues = getRoleMetrics(user, calculateDashboardMetrics(shipments, batches), shipments, batches);
   const canOpenShipments = roleAccess.shipments.some((role) => role === user.role);
+  const recommendedActions = getRecommendedActions(user.role, shipments, batches);
 
   return (
     <DashboardShell user={user}>
@@ -74,9 +76,10 @@ export default async function HomePage() {
             <div className="card p-5">
               <h3 className="text-base font-semibold text-slate-950">{config.recommendedActionsTitle}</h3>
               <ul className="mt-4 space-y-3 text-sm text-slate-600">
-                {config.recommendedActions.map((action) => (
+                {recommendedActions.map((action) => (
                   <li key={action}>{action}</li>
                 ))}
+                {recommendedActions.length === 0 ? <li>Nothing needs your attention right now.</li> : null}
               </ul>
             </div>
           </div>

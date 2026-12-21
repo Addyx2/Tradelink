@@ -96,15 +96,9 @@ Current implementation notes:
 - current responses are scaffolded and role-safe by design
 - future LLM integration should enforce strict role-based data boundaries and audit logging
 
-## Vercel + Railway deployment
+## Deployment
 
-Recommended hosting split:
-
-- **Vercel** → Next.js app, dashboards, Auth.js, API routes
-- **Railway** → PostgreSQL and later backend workers if needed
-- **R2/S3** → future document and evidence storage
-
-See `DEPLOYMENT.md` for the full setup and deployment workflow.
+Tradelink runs on Vercel with a Neon PostgreSQL database. See `DEPLOYMENT.md` for setup and for how schema changes reach production.
 
 ## Environment setup
 
@@ -113,9 +107,8 @@ Copy `.env.template` to `.env` locally and fill in the real values for your envi
 ## Run locally
 
 ```bash
-npm install
+npm ci
 cp .env.template .env
-npm run prisma:generate
 npm run prisma:migrate
 npm run prisma:seed
 npm run dev
@@ -124,6 +117,17 @@ npm run dev
 The app reads everything from the database and needs one to run.
 
 To sign in to the demo accounts locally, seed with `SEED_DEMO_PASSWORD=<password> npm run prisma:seed`. Without it they have no password.
+
+## Checks
+
+CI runs these on every pull request:
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
 
 ## Planned API endpoints
 
