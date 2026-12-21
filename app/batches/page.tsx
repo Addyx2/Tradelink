@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { SectionHeader } from "@/components/section-header";
 import { StatusBadge } from "@/components/status-badge";
@@ -5,6 +6,7 @@ import { TableCard } from "@/components/table-card";
 import { requireRole } from "@/lib/auth";
 import { roleAccess } from "@/lib/access";
 import { listBatches } from "@/lib/queries";
+import { can } from "@/lib/workflow/permissions";
 
 export default async function BatchesPage() {
   const user = await requireRole(roleAccess.batches);
@@ -17,6 +19,7 @@ export default async function BatchesPage() {
           eyebrow="Compliance"
           title="Batch traceability and EUDR readiness"
           description="Assess chain-of-custody evidence, supplier provenance, and deforestation risk before release or customs clearance."
+          action={can(user.role, "manageBatches") ? { href: "/batches/new", label: "Add batch" } : null}
         />
 
         <TableCard title="Batch compliance workspace">
@@ -37,7 +40,7 @@ export default async function BatchesPage() {
                 const supplier = batch.supplier;
                 return (
                   <tr key={batch.id} className="border-t border-slate-200">
-                    <td className="px-5 py-4 font-medium text-slate-950">{batch.id}</td>
+                    <td className="px-5 py-4 font-medium text-slate-950"><Link href={`/batches/${batch.id}`} className="text-ocean hover:text-sky-900">{batch.id}</Link></td>
                     <td className="px-5 py-4 text-slate-600">{batch.commodity}</td>
                     <td className="px-5 py-4 text-slate-600">{supplier?.name ?? "Unknown"}</td>
                     <td className="px-5 py-4 text-slate-600">{batch.originCountry}</td>

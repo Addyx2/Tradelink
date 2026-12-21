@@ -92,8 +92,8 @@ After deploy, verify:
 ## 7. Recommended next production steps
 
 1. Email invite and reset links automatically, or add SSO
-2. Add object storage for eBDL and compliance uploads
-3. Add audit logs for role actions and AI/copilot responses
+2. Move uploads from Postgres to object storage once they outgrow the database
+3. Extend the audit log to team changes, sign-ins and copilot responses
 4. Give preview deployments a separate database
 5. Add monitoring and alerting
 

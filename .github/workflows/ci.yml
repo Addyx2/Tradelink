@@ -58,6 +58,10 @@ jobs:
           VERCEL_ENV: production
       - name: Check that migrations match schema.prisma
         run: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+      - name: Test the trade workflow against the database
+        run: npm test -- lib/workflow/workflow.db.test.ts
+        env:
+          RUN_DB_TESTS: "1"
       - name: Load demo data
         run: npm run prisma:seed
       - run: npm run build

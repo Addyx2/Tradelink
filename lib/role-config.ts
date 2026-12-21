@@ -35,6 +35,7 @@ export const navigationItems: NavigationItem[] = [
   { href: "/eudr", label: "EUDR Compliance", roles: roleAccess.eudr },
   { href: "/documents", label: "eBDL Documents", roles: roleAccess.documents },
   { href: "/suppliers", label: "Suppliers", roles: roleAccess.suppliers },
+  { href: "/audit", label: "Audit Log", roles: roleAccess.audit },
   { href: "/copilot", label: "Copilot", roles: roleAccess.copilot },
   { href: "/team", label: "Team & Access", roles: roleAccess.team },
 ];

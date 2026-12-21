@@ -10,6 +10,7 @@ export const roleAccess = {
   eudr: ["trademaster", "trade_officer_compliance", "trade_officer_inspection", "supplier"],
   documents: ["trademaster", "trade_officer_compliance", "client"],
   suppliers: ["trademaster", "trade_officer_compliance", "trade_officer_inspection"],
+  audit: ["trademaster", "trade_officer_compliance"],
   copilot: ["trademaster", "trade_officer_compliance", "trade_officer_inspection", "supplier", "client"],
   team: ["trademaster"],
 } satisfies Record<string, UserRole[]>;

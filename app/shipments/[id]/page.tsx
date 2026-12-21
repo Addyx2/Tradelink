@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { ReleasePanel } from "@/components/release-panel";
 import { SectionHeader } from "@/components/section-header";
 import { StatusBadge } from "@/components/status-badge";
 import { requireRole } from "@/lib/auth";
@@ -31,7 +32,7 @@ export default async function ShipmentDetailPage({ params }: { params: { id: str
             <div className="card p-6">
               <div className="flex flex-wrap items-center gap-3">
                 <StatusBadge status={shipment.status} />
-                <span className="badge-neutral">Telemetry health {shipment.telemetryHealth}%</span>
+                <span className="badge-neutral">Telemetry {shipment.telemetry.length ? `health ${shipment.telemetryHealth}%` : "not connected"}</span>
                 <span className="badge-neutral">Risk score {shipment.riskScore}/100</span>
               </div>
               <dl className="mt-5 grid gap-4 md:grid-cols-2">
@@ -86,6 +87,8 @@ export default async function ShipmentDetailPage({ params }: { params: { id: str
           </div>
 
           <div className="space-y-6">
+            <ReleasePanel actor={user} shipmentId={shipment.id} />
+
             <div className="card p-6">
               <h3 className="text-lg font-semibold text-slate-950">Linked batches</h3>
               <div className="mt-4 space-y-4">
@@ -94,7 +97,7 @@ export default async function ShipmentDetailPage({ params }: { params: { id: str
                   return (
                     <div key={batch.id} className="rounded-2xl border border-slate-200 p-4">
                       <div className="flex items-center justify-between gap-3">
-                        <p className="font-medium text-slate-950">{batch.id}</p>
+                        {user.role === "client" ? <p className="font-medium text-slate-950">{batch.id}</p> : <Link href={`/batches/${batch.id}`} className="font-medium text-ocean hover:text-sky-900">{batch.id}</Link>}
                         <StatusBadge status={batch.complianceStatus} />
                       </div>
                       <p className="mt-2 text-sm text-slate-600">{batch.commodity} · {batch.volume}</p>
@@ -111,7 +114,7 @@ export default async function ShipmentDetailPage({ params }: { params: { id: str
               <div className="card p-6">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-lg font-semibold text-slate-950">eBDL record</h3>
-                  <Link href="/documents" className="text-sm font-medium text-ocean hover:text-sky-900">Open documents</Link>
+                  <Link href={`/documents/${ebdl.id}`} className="text-sm font-medium text-ocean hover:text-sky-900">Open document</Link>
                 </div>
                 <dl className="mt-4 space-y-3 text-sm">
                   <div className="flex justify-between gap-4"><dt className="text-slate-500">Document</dt><dd className="font-medium text-slate-950">{ebdl.id}</dd></div>

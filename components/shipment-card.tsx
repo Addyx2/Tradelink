@@ -17,7 +17,7 @@ export function ShipmentCard({ shipment }: { shipment: Shipment }) {
         <div className="grid grid-cols-2 gap-4 text-sm md:min-w-[260px]">
           <div>
             <p className="text-slate-500">Telemetry health</p>
-            <p className="mt-1 font-semibold text-slate-950">{shipment.telemetryHealth}%</p>
+            <p className="mt-1 font-semibold text-slate-950">{shipment.telemetry.length ? `${shipment.telemetryHealth}%` : "No data"}</p>
           </div>
           <div>
             <p className="text-slate-500">Risk score</p>

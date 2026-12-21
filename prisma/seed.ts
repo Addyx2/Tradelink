@@ -56,6 +56,10 @@ function assertSafeToSeed() {
 
 async function main() {
   assertSafeToSeed();
+  // Rows in the audit log cannot be deleted one by one, by design.
+  await prisma.$executeRaw`TRUNCATE "AuditLog"`;
+  await prisma.storedFile.deleteMany();
+  await prisma.batchApproval.deleteMany();
   await prisma.complianceEvidence.deleteMany();
   await prisma.dueDiligenceStatement.deleteMany();
   await prisma.eudrRiskAssessment.deleteMany();

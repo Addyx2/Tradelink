@@ -130,6 +130,21 @@ enum EvidenceStatus {
   EXPIRED
 }
 
+// ---------------------------------------------------------------------------
+// Approvals, stored files and audit trail
+// ---------------------------------------------------------------------------
+
+enum ApprovalDecision {
+  APPROVED
+  REJECTED
+  REVOKED
+}
+
+enum FileStatus {
+  UPLOADING
+  STORED
+}
+
 model Organization {
   id                     String                  @id @default(cuid())
   name                   String
@@ -153,6 +168,9 @@ model Organization {
   dueDiligenceStatements DueDiligenceStatement[]
   riskAssessments        EudrRiskAssessment[]
   complianceEvidence     ComplianceEvidence[]
+  batchApprovals         BatchApproval[]
+  storedFiles            StoredFile[]
+  auditLogs              AuditLog[]
 }
 
 model User {
@@ -226,6 +244,7 @@ model Batch {
   statements       DdsBatch[]
   riskAssessments  EudrRiskAssessment[]
   evidence         ComplianceEvidence[]
+  approvals        BatchApproval[]
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
 
@@ -255,6 +274,9 @@ model Shipment {
   shipmentBatches      ShipmentBatch[]
   alerts               ShipmentAlert[]
   incidents            Incident[]
+  // Set when a trademaster releases the shipment, cleared if the release is withdrawn.
+  releasedAt           DateTime?
+  releasedBy           String?
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
 
@@ -308,6 +330,7 @@ model EbdlRecord {
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   shipments      Shipment[]
+  files          StoredFile[]
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
@@ -507,10 +530,86 @@ model ComplianceEvidence {
   supplier       Supplier?        @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   organizationId String
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  reviewNote     String?
+  submittedBy    String?
+  files          StoredFile[]
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
   @@unique([organizationId, externalId])
+}
+
+// One row per compliance decision on a batch. The latest row is the current one.
+model BatchApproval {
+  id             String           @id @default(cuid())
+  batchId        String
+  batch          Batch            @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  decision       ApprovalDecision
+  note           String?
+  // The release checklist exactly as it stood when the decision was made.
+  checklist      Json
+  decidedBy      String
+  decidedById    String?
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime         @default(now())
+
+  @@index([batchId, createdAt])
+}
+
+// An uploaded file. Contents are immutable once stored, a correction is a new file.
+model StoredFile {
+  id             String              @id @default(cuid())
+  fileName       String
+  contentType    String
+  sizeBytes      Int
+  sha256         String?
+  status         FileStatus          @default(UPLOADING)
+  uploadedBy     String
+  uploadedById   String?
+  evidenceId     String?
+  evidence       ComplianceEvidence? @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  ebdlRecordId   String?
+  ebdlRecord     EbdlRecord?         @relation(fields: [ebdlRecordId], references: [id], onDelete: Restrict)
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  chunks         StoredFileChunk[]
+  createdAt      DateTime            @default(now())
+
+  @@index([evidenceId])
+  @@index([ebdlRecordId])
+}
+
+model StoredFileChunk {
+  fileId String
+  index  Int
+  data   Bytes
+  file   StoredFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@id([fileId, index])
+}
+
+// Append-only record of who did what. A database trigger rejects updates and deletes.
+model AuditLog {
+  id             String       @id @default(cuid())
+  actorId        String?
+  actorName      String
+  actorEmail     String
+  actorRole      String
+  action         String
+  entityType     String
+  // The record's external id, e.g. BAT-2401.
+  entityId       String
+  // Every record this entry concerns, including entityId, so a batch shows its evidence and plots too.
+  relatedIds     String[]
+  summary        String
+  details        Json?
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([relatedIds], type: Gin)
 }
 
 model Account {

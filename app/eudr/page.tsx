@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { SectionHeader } from "@/components/section-header";
 import { StatusBadge } from "@/components/status-badge";
@@ -12,6 +13,12 @@ function label(value: string) {
 
 function checkLabel(value: boolean | null) {
   return value === null ? "not checked" : value ? "yes" : "no";
+}
+
+function BatchLinks({ ids }: { ids: string[] }) {
+  return ids.map((id, index) => (
+    <span key={id}>{index ? ", " : ""}<Link href={`/batches/${id}`} className="text-ocean hover:text-sky-900">{id}</Link></span>
+  ));
 }
 
 export default async function EudrPage() {
@@ -43,7 +50,7 @@ export default async function EudrPage() {
               {overview.statements.map((statement) => (
                 <tr key={statement.id} className="border-t border-slate-200">
                   <td className="px-5 py-4 font-medium text-slate-950">{statement.id}</td>
-                  <td className="px-5 py-4 text-slate-600">{statement.batchIds.join(", ")}</td>
+                  <td className="px-5 py-4 text-slate-600"><BatchLinks ids={statement.batchIds} /></td>
                   <td className="px-5 py-4 text-slate-600">{label(statement.commodity)} · {statement.hsCode}</td>
                   <td className="px-5 py-4 text-slate-600">{label(statement.activityType)} ({label(statement.operatorRole)})</td>
                   <td className="px-5 py-4 text-slate-600">
@@ -78,7 +85,7 @@ export default async function EudrPage() {
                   <td className="px-5 py-4 text-slate-600">{plot.areaHectares ?? "—"}</td>
                   <td className="px-5 py-4 text-slate-600">{checkLabel(plot.deforestationFree)}</td>
                   <td className="px-5 py-4 text-slate-600">{checkLabel(plot.legalityVerified)}</td>
-                  <td className="px-5 py-4 text-slate-600">{plot.batchIds.join(", ")}</td>
+                  <td className="px-5 py-4 text-slate-600"><BatchLinks ids={plot.batchIds} /></td>
                 </tr>
               ))}
             </tbody>
