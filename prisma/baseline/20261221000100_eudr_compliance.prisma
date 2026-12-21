@@ -1,0 +1,530 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum ShipmentStatus {
+  IN_TRANSIT
+  AT_PORT
+  CUSTOMS_HOLD
+  DELIVERED
+}
+
+enum ComplianceStatus {
+  READY
+  REVIEW
+  BLOCKED
+}
+
+enum TelemetryStatus {
+  HEALTHY
+  WARNING
+  CRITICAL
+}
+
+enum EbdlStatus {
+  ISSUED
+  AMENDED
+  AWAITING_RELEASE
+}
+
+enum ForestRisk {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum UserRole {
+  TRADEMASTER
+  TRADE_OFFICER_COMPLIANCE
+  TRADE_OFFICER_INSPECTION
+  SUPPLIER
+  CLIENT
+}
+
+// ---------------------------------------------------------------------------
+// EUDR (Regulation (EU) 2023/1115) compliance structures
+// ---------------------------------------------------------------------------
+
+// Relevant commodities listed in Article 1 / Annex I of the EUDR.
+enum EudrCommodity {
+  CATTLE
+  COCOA
+  COFFEE
+  OIL_PALM
+  RUBBER
+  SOYA
+  WOOD
+}
+
+// Role of the organization for a given placement on / export from the EU market.
+enum EudrOperatorRole {
+  OPERATOR
+  DOWNSTREAM_OPERATOR
+  TRADER
+  MICRO_SMALL_PRIMARY_OPERATOR
+}
+
+enum EudrActivityType {
+  IMPORT
+  EXPORT
+  DOMESTIC
+}
+
+// Country benchmarking under Article 29.
+enum CountryRiskLevel {
+  LOW
+  STANDARD
+  HIGH
+}
+
+enum PlotGeometryType {
+  POINT
+  POLYGON
+}
+
+enum DdsStatus {
+  DRAFT
+  SUBMITTED
+  AVAILABLE
+  AMENDED
+  REJECTED
+  WITHDRAWN
+}
+
+// Outcome of the Article 10 risk assessment.
+enum RiskConclusion {
+  PENDING
+  NEGLIGIBLE
+  NON_NEGLIGIBLE
+  MITIGATED
+}
+
+enum MitigationStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum EvidenceCategory {
+  GEOLOCATION
+  DEFORESTATION_FREE
+  LEGALITY
+  LAND_USE_RIGHTS
+  SUPPLY_CHAIN
+  THIRD_PARTY_AUDIT
+  CERTIFICATION
+  OTHER
+}
+
+enum EvidenceStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+model Organization {
+  id                     String                  @id @default(cuid())
+  name                   String
+  slug                   String                  @unique
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  users                  User[]
+  shipments              Shipment[]
+  batches                Batch[]
+  suppliers              Supplier[]
+  documents              EbdlRecord[]
+  incidents              Incident[]
+  eudrProfile            EudrOperatorProfile?
+  productionPlots        ProductionPlot[]
+  dueDiligenceStatements DueDiligenceStatement[]
+  riskAssessments        EudrRiskAssessment[]
+  complianceEvidence     ComplianceEvidence[]
+}
+
+model User {
+  id             String       @id @default(cuid())
+  email          String       @unique
+  name           String
+  password       String?
+  emailVerified  DateTime?
+  image          String?
+  role           UserRole     @default(CLIENT)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  accounts       Account[]
+  sessions       Session[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model Supplier {
+  id                 String               @id @default(cuid())
+  externalId         String
+  name               String
+  country            String
+  trustScore         Int                  @default(0)
+  activeBatches      Int                  @default(0)
+  compliancePassRate Int                  @default(0)
+  incidents          Int                  @default(0)
+  organizationId     String
+  organization       Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  batches            Batch[]
+  productionPlots    ProductionPlot[]
+  complianceEvidence ComplianceEvidence[]
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@unique([organizationId, externalId])
+}
+
+model Batch {
+  id               String               @id @default(cuid())
+  externalId       String
+  commodity        String
+  volume           String
+  originCountry    String
+  forestRisk       ForestRisk
+  coordinates      String
+  evidenceComplete Int                  @default(0)
+  complianceStatus ComplianceStatus
+  organizationId   String
+  organization     Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplierId       String
+  supplier         Supplier             @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  shipments        ShipmentBatch[]
+  incidents        Incident[]
+  // EUDR scope: null eudrCommodity means the batch is outside EUDR scope.
+  eudrCommodity    EudrCommodity?
+  hsCode           String?
+  netMassKg        Float?
+  harvestStartDate DateTime?
+  harvestEndDate   DateTime?
+  plots            BatchPlot[]
+  statements       DdsBatch[]
+  riskAssessments  EudrRiskAssessment[]
+  evidence         ComplianceEvidence[]
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  @@unique([organizationId, externalId])
+}
+
+model Shipment {
+  id              String           @id @default(cuid())
+  externalId      String
+  route           String
+  origin          String
+  destination     String
+  eta             DateTime
+  status          ShipmentStatus
+  carrier         String
+  vehicle         String
+  telemetryHealth Int              @default(0)
+  riskScore       Int              @default(0)
+  organizationId  String
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ebdlRecordId    String?
+  ebdlRecord      EbdlRecord?      @relation(fields: [ebdlRecordId], references: [id], onDelete: SetNull)
+  telemetryEvents TelemetryEvent[]
+  shipmentBatches ShipmentBatch[]
+  alerts          ShipmentAlert[]
+  incidents       Incident[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@unique([organizationId, externalId])
+}
+
+model ShipmentBatch {
+  shipmentId String
+  batchId    String
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  batch      Batch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@id([shipmentId, batchId])
+}
+
+model TelemetryEvent {
+  id           String          @id @default(cuid())
+  externalId   String
+  shipmentId   String
+  shipment     Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  timestamp    DateTime
+  location     String
+  temperatureC Float
+  humidity     Float
+  status       TelemetryStatus
+  note         String
+  createdAt    DateTime        @default(now())
+
+  @@unique([shipmentId, externalId])
+}
+
+model ShipmentAlert {
+  id         String   @id @default(cuid())
+  shipmentId String
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  message    String
+  createdAt  DateTime @default(now())
+}
+
+model EbdlRecord {
+  id             String       @id @default(cuid())
+  externalId     String
+  issueDate      DateTime
+  version        String
+  shipper        String
+  consignee      String
+  carrier        String
+  cargo          String
+  status         EbdlStatus
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  shipments      Shipment[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, externalId])
+}
+
+model Incident {
+  id             String       @id @default(cuid())
+  title          String
+  severity       String
+  status         String
+  shipmentId     String?
+  shipment       Shipment?    @relation(fields: [shipmentId], references: [id], onDelete: SetNull)
+  batchId        String?
+  batch          Batch?       @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+// Organization-level EUDR registration (EU Information System, Article 33).
+model EudrOperatorProfile {
+  id                  String           @id @default(cuid())
+  organizationId      String           @unique
+  organization        Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  defaultRole         EudrOperatorRole @default(OPERATOR)
+  eoriNumber          String?
+  informationSystemId String?
+  isSme               Boolean          @default(false)
+  // Date the regulation starts to apply to this organization (size-dependent).
+  applicationDate     DateTime?
+  complianceContact   String?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+}
+
+// Article 29 country benchmarking, kept as a reference table.
+model CountryRiskBenchmark {
+  id            String           @id @default(cuid())
+  countryCode   String // ISO 3166-1 alpha-2
+  countryName   String
+  // Optional sub-national region when benchmarking is regional.
+  region        String?
+  riskLevel     CountryRiskLevel
+  effectiveFrom DateTime
+  source        String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([countryCode, region, effectiveFrom])
+}
+
+// Plot of land where the commodity was produced (Article 9(1)(d)).
+// Plots over 4 ha (non-cattle) need a polygon; smaller plots may use a point.
+model ProductionPlot {
+  id                     String               @id @default(cuid())
+  externalId             String
+  name                   String?
+  countryCode            String
+  region                 String?
+  geometryType           PlotGeometryType
+  // GeoJSON geometry (WGS84, at least 6 decimal digits) as submitted to the EU Information System.
+  geojson                Json
+  areaHectares           Float?
+  commodity              EudrCommodity
+  // Deforestation-free check against the 31 December 2020 cut-off date.
+  deforestationFree      Boolean?
+  deforestationCheckedAt DateTime?
+  deforestationSource    String?
+  legalityVerified       Boolean?
+  supplierId             String?
+  supplier               Supplier?            @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  organizationId         String
+  organization           Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  batches                BatchPlot[]
+  evidence               ComplianceEvidence[]
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+
+  @@unique([organizationId, externalId])
+}
+
+model BatchPlot {
+  batchId      String
+  plotId       String
+  // Share of the batch quantity sourced from this plot, if known.
+  sharePercent Float?
+  batch        Batch          @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  plot         ProductionPlot @relation(fields: [plotId], references: [id], onDelete: Cascade)
+
+  @@id([batchId, plotId])
+}
+
+// Due diligence statement (Article 4(2), Annex II) filed in the EU Information System.
+model DueDiligenceStatement {
+  id                  String                  @id @default(cuid())
+  externalId          String
+  // Reference and verification numbers returned by the EU Information System.
+  referenceNumber     String?
+  verificationNumber  String?
+  status              DdsStatus               @default(DRAFT)
+  operatorRole        EudrOperatorRole
+  activityType        EudrActivityType
+  commodity           EudrCommodity
+  hsCode              String
+  productDescription  String
+  netMassKg           Float?
+  supplementaryUnit   String?
+  supplementaryQty    Float?
+  countryOfProduction String
+  // Reference numbers of upstream statements this DDS relies on (downstream operators / traders).
+  upstreamReferences  String[]
+  submittedAt         DateTime?
+  submittedBy         String?
+  amendedFromId       String?
+  amendedFrom         DueDiligenceStatement?  @relation("DdsAmendments", fields: [amendedFromId], references: [id], onDelete: SetNull)
+  amendments          DueDiligenceStatement[] @relation("DdsAmendments")
+  riskAssessmentId    String?
+  riskAssessment      EudrRiskAssessment?     @relation(fields: [riskAssessmentId], references: [id], onDelete: SetNull)
+  organizationId      String
+  organization        Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  batches             DdsBatch[]
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  @@unique([organizationId, externalId])
+}
+
+model DdsBatch {
+  statementId String
+  batchId     String
+  statement   DueDiligenceStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  batch       Batch                 @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@id([statementId, batchId])
+}
+
+// Risk assessment (Article 10) for a batch, with the criteria scored as JSON.
+model EudrRiskAssessment {
+  id             String                  @id @default(cuid())
+  externalId     String
+  batchId        String
+  batch          Batch                   @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  countryRisk    CountryRiskLevel
+  // Map of Article 10(2) criteria (e.g. supplyChainComplexity, deforestationPrevalence) to findings.
+  criteria       Json
+  conclusion     RiskConclusion          @default(PENDING)
+  simplified     Boolean                 @default(false) // Article 13 simplified due diligence (low-risk countries)
+  assessedBy     String?
+  assessedAt     DateTime?
+  reviewDueAt    DateTime?
+  notes          String?
+  organizationId String
+  organization   Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  mitigations    RiskMitigationMeasure[]
+  statements     DueDiligenceStatement[]
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  @@unique([organizationId, externalId])
+}
+
+// Risk mitigation measure (Article 11).
+model RiskMitigationMeasure {
+  id               String             @id @default(cuid())
+  riskAssessmentId String
+  riskAssessment   EudrRiskAssessment @relation(fields: [riskAssessmentId], references: [id], onDelete: Cascade)
+  description      String
+  status           MitigationStatus   @default(OPEN)
+  owner            String?
+  dueDate          DateTime?
+  completedAt      DateTime?
+  outcome          String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+}
+
+// Supporting evidence attached to a batch, plot or supplier.
+model ComplianceEvidence {
+  id             String           @id @default(cuid())
+  externalId     String
+  category       EvidenceCategory
+  title          String
+  status         EvidenceStatus   @default(PENDING)
+  storageUrl     String?
+  issuedBy       String?
+  issuedAt       DateTime?
+  expiresAt      DateTime?
+  verifiedBy     String?
+  verifiedAt     DateTime?
+  batchId        String?
+  batch          Batch?           @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  plotId         String?
+  plot           ProductionPlot?  @relation(fields: [plotId], references: [id], onDelete: SetNull)
+  supplierId     String?
+  supplier       Supplier?        @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([organizationId, externalId])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}

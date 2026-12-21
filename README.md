@@ -28,13 +28,26 @@ Tradelink is being shaped around these production roles, and the demo now suppor
 - `Supplier` — contributes batch provenance and supporting evidence
 - `Client` — views shipment progress, readiness, and approved documents
 
-In the current demo, role context can be provided through the `role` query parameter, and the app now also includes a server-side auth scaffold with cookie/session resolution and route guards. This is a transition step before integrating a real authentication provider.
+## Sign-in and access
+
+Accounts are by invitation and use an email and password.
+
+- **First account:** set `SETUP_CODE`, open `/setup`, and create the first Trademaster. The page closes once a Trademaster has a password.
+- **Everyone else:** a Trademaster invites people at `/team` and sends them the one-time link. The same page resets passwords and removes access.
+- **Partners:** each supplier and client has its own organization. At `/team`, link a supplier record to the organization that signs in as it, and choose which client organization sees each shipment. An unlinked partner sees no records.
+
+For developers:
+
+- Pages and server actions call `requireRole(roleAccess.x)`. API routes use `withRole(roleAccess.x, handler)`. Both are in `lib/auth.ts`.
+- Every query for trade data must include a filter from `lib/access.ts`, such as `batchScope(user)`.
+- `middleware.ts` keeps signed-out visitors off all routes except its `PUBLIC_PATHS`.
+- The session cookie only identifies the user. Role, organization and access are read from the database on each request, so changes apply at once.
 
 ## Current architecture
 
 - `app/` for the Next.js application and route handlers
 - `app/api/` for backend API endpoints
-- `lib/data.ts` for current mock seed data
+- `lib/data.ts` for the demo data that the seed script loads
 - `lib/queries.ts` for shared async domain query functions
 - `lib/mappers.ts` for Prisma-to-UI mapping
 - `prisma/schema.prisma` for the production data model
@@ -46,12 +59,11 @@ In the current demo, role context can be provided through the `role` query param
 
 ## Recommended next steps toward production
 
-1. Add a production identity provider (email magic links, SSO, or enterprise OIDC)
+1. Email invite and reset links automatically, or add SSO
 2. Connect PostgreSQL and run Prisma migrations
-3. Add organization-aware row-level access controls
-4. Add evidence upload, audit logs, and approval workflows
-5. Add map visualization and live telemetry ingestion
-6. Add alert delivery via email, SMS, or in-app notifications
+3. Add evidence upload, audit logs, and approval workflows
+4. Add map visualization and live telemetry ingestion
+5. Add alert delivery via email, SMS, or in-app notifications
 
 ## EUDR compliance structures
 
@@ -109,9 +121,9 @@ npm run prisma:seed
 npm run dev
 ```
 
-The app now prefers database-backed reads through Prisma and falls back to mock data if the database is not yet available.
+The app reads everything from the database and needs one to run.
 
-Auth.js is scaffolded with a credentials-based demo sign-in flow that can later be replaced with a real identity provider while preserving Tradelink's role model.
+To sign in to the demo accounts locally, seed with `SEED_DEMO_PASSWORD=<password> npm run prisma:seed`. Without it they have no password.
 
 ## Planned API endpoints
 

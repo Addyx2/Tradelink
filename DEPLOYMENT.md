@@ -36,15 +36,15 @@ git push -u origin main
 ```env
 DATABASE_URL=
 AUTH_SECRET=
-AUTH_URL=
+SETUP_CODE=
 NEXT_PUBLIC_APP_NAME=Tradelink
 ```
 
 ### Production values
 
 - `DATABASE_URL` → Railway PostgreSQL connection string
-- `AUTH_SECRET` → long random production secret
-- `AUTH_URL` → your Vercel app URL, e.g. `https://tradelink.vercel.app`
+- `AUTH_SECRET` → long random production secret. Every page fails without it. Changing it signs everyone out
+- `SETUP_CODE` → at least 16 random characters. Open `/setup` with it once to create the first Trademaster, then delete it
 
 ## 4. Run Prisma setup
 
@@ -82,7 +82,7 @@ After deploy, verify:
 
 ## 7. Recommended next production steps
 
-1. Replace demo Auth.js credentials with real identity provider login
+1. Email invite and reset links automatically, or add SSO
 2. Add object storage for eBDL and compliance uploads
 3. Add audit logs for role actions and AI/copilot responses
 4. Add staging and production Railway databases

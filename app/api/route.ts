@@ -3,6 +3,8 @@ import { roleAccess } from "@/lib/access";
 import { withRole } from "@/lib/auth";
 import { listDashboardMetrics } from "@/lib/queries";
 
+export const dynamic = "force-dynamic";
+
 export const GET = withRole(roleAccess.dashboard, async (user) =>
   NextResponse.json({
     product: "Tradelink",

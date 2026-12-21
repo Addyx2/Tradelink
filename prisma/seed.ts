@@ -41,7 +41,21 @@ const toDate = (value: string | null) => (value ? new Date(value) : null);
 
 const prisma = new PrismaClient();
 
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+
+// The seed deletes every record before inserting demo data, so by default it
+// only runs against a database on this machine.
+function assertSafeToSeed() {
+  const host = new URL(process.env.DATABASE_URL ?? "").hostname;
+  if (!LOCAL_HOSTS.includes(host) && process.env.SEED_ERASE_DATABASE_HOST !== host) {
+    throw new Error(
+      `Refusing to seed ${host}: this erases all data. To do it anyway, set SEED_ERASE_DATABASE_HOST=${host}.`,
+    );
+  }
+}
+
 async function main() {
+  assertSafeToSeed();
   await prisma.complianceEvidence.deleteMany();
   await prisma.dueDiligenceStatement.deleteMany();
   await prisma.eudrRiskAssessment.deleteMany();
