@@ -84,15 +84,9 @@ Current implementation notes:
 - current responses are scaffolded and role-safe by design
 - future LLM integration should enforce strict role-based data boundaries and audit logging
 
-## Vercel + Railway deployment
+## Deployment
 
-Recommended hosting split:
-
-- **Vercel** → Next.js app, dashboards, Auth.js, API routes
-- **Railway** → PostgreSQL and later backend workers if needed
-- **R2/S3** → future document and evidence storage
-
-See `DEPLOYMENT.md` for the full setup and deployment workflow.
+Tradelink runs on Vercel with a Neon PostgreSQL database. See `DEPLOYMENT.md` for setup and for how schema changes reach production.
 
 ## Environment setup
 
@@ -101,9 +95,8 @@ Copy `.env.template` to `.env` locally and fill in the real values for your envi
 ## Run locally
 
 ```bash
-npm install
+npm ci
 cp .env.template .env
-npm run prisma:generate
 npm run prisma:migrate
 npm run prisma:seed
 npm run dev
@@ -112,6 +105,17 @@ npm run dev
 The app now prefers database-backed reads through Prisma and falls back to mock data if the database is not yet available.
 
 Auth.js is scaffolded with a credentials-based demo sign-in flow that can later be replaced with a real identity provider while preserving Tradelink's role model.
+
+## Checks
+
+CI runs these on every pull request:
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
 
 ## Planned API endpoints
 

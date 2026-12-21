@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { requireRole } from "@/lib/auth";
 import { roleAccess } from "@/lib/access";
 import { getDashboardBatchesForRole, getDashboardShipmentsForRole, getRoleDashboardConfig, getRoleMetrics } from "@/lib/role-config";
+import { getRecommendedActions } from "@/lib/recommended-actions";
 import { listBatches, listDashboardMetrics, listShipments } from "@/lib/queries";
 
 export default async function HomePage({ searchParams }: { searchParams?: { role?: string } }) {
@@ -22,6 +23,8 @@ export default async function HomePage({ searchParams }: { searchParams?: { role
   const visibleShipments = getDashboardShipmentsForRole(user, shipments);
   const visibleBatches = getDashboardBatchesForRole(user, batches);
   const metricValues = getRoleMetrics(user, metrics, visibleShipments, visibleBatches);
+
+  const recommendedActions = getRecommendedActions(user.role, visibleShipments, visibleBatches);
 
   return (
     <DashboardShell user={user}>
@@ -76,9 +79,10 @@ export default async function HomePage({ searchParams }: { searchParams?: { role
             <div className="card p-5">
               <h3 className="text-base font-semibold text-slate-950">{config.recommendedActionsTitle}</h3>
               <ul className="mt-4 space-y-3 text-sm text-slate-600">
-                {config.recommendedActions.map((action) => (
+                {recommendedActions.map((action) => (
                   <li key={action}>{action}</li>
                 ))}
+                {recommendedActions.length === 0 ? <li>Nothing needs your attention right now.</li> : null}
               </ul>
             </div>
           </div>
