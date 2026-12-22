@@ -12,7 +12,8 @@ import { requireRole } from "@/lib/auth";
 import { can } from "@/lib/workflow/permissions";
 import { getSupplierRecord } from "@/lib/workflow/views";
 
-export default async function SupplierPage({ params }: { params: { id: string } }) {
+export default async function SupplierPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireRole(roleAccess.suppliers);
   const supplier = await getSupplierRecord(user, params.id);
   if (!supplier) {

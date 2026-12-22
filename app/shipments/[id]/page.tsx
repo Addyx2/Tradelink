@@ -8,7 +8,8 @@ import { roleAccess } from "@/lib/access";
 import { getShipmentDetails } from "@/lib/queries";
 import { notFound } from "next/navigation";
 
-export default async function ShipmentDetailPage({ params }: { params: { id: string } }) {
+export default async function ShipmentDetailPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireRole(roleAccess.shipmentDetail);
   const shipment = await getShipmentDetails(user, params.id);
 

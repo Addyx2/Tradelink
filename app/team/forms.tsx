@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useFormState } from "react-dom";
 import { createLinkAction, inviteUserAction, type TeamFormState } from "@/app/team/actions";
 import { Field, SubmitButton, inputClassName } from "@/components/auth-form";
+import { useServerForm } from "@/components/use-server-form";
 
 interface Option {
   value: string;
@@ -42,11 +42,11 @@ function FormResult({ state }: { state: TeamFormState }) {
 }
 
 export function InviteForm({ roles, partnerNames }: { roles: Option[]; partnerNames: string[] }) {
-  const [state, formAction] = useFormState(inviteUserAction, {});
+  const { state, pending, formProps } = useServerForm(inviteUserAction, {});
   const [role, setRole] = useState("");
 
   return (
-    <form action={formAction} className="card space-y-4 p-6">
+    <form {...formProps} className="card space-y-4 p-6">
       <h3 className="text-lg font-semibold text-slate-950">Invite someone</h3>
       <div className="grid gap-4 md:grid-cols-2">
         <Field label="Name" name="name" autoComplete="off" required />
@@ -75,16 +75,16 @@ export function InviteForm({ roles, partnerNames }: { roles: Option[]; partnerNa
         </datalist>
       </div>
       <FormResult state={state} />
-      <SubmitButton>Create invite link</SubmitButton>
+      <SubmitButton pending={pending}>Create invite link</SubmitButton>
     </form>
   );
 }
 
 export function PasswordLinkForm({ userId, label }: { userId: string; label: string }) {
-  const [state, formAction] = useFormState(createLinkAction, {});
+  const { state, formProps } = useServerForm(createLinkAction, {});
 
   return (
-    <form action={formAction} className="space-y-2">
+    <form {...formProps} className="space-y-2">
       <input type="hidden" name="userId" value={userId} />
       <button type="submit" className={smallButtonClassName}>{label}</button>
       <FormResult state={state} />
@@ -105,10 +105,10 @@ export function PartnerLinkForm({
   currentOrganizationId: string | null;
   partners: Option[];
 }) {
-  const [state, formAction] = useFormState(action, {});
+  const { state, formProps } = useServerForm(action, {});
 
   return (
-    <form action={formAction} className="flex flex-wrap items-center gap-2">
+    <form {...formProps} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="recordId" value={recordId} />
       <select
         key={currentOrganizationId}

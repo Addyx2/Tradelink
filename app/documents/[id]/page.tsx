@@ -11,7 +11,8 @@ import { requireRole } from "@/lib/auth";
 import { can } from "@/lib/workflow/permissions";
 import { getEbdlRecord } from "@/lib/workflow/views";
 
-export default async function DocumentPage({ params }: { params: { id: string } }) {
+export default async function DocumentPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireRole(roleAccess.documents);
   const record = await getEbdlRecord(user, params.id);
   if (!record) {

@@ -7,7 +7,8 @@ import { SectionHeader } from "@/components/section-header";
 import { requireUser } from "@/lib/auth";
 import { can } from "@/lib/workflow/permissions";
 
-export default async function EditBatchPage({ params }: { params: { id: string } }) {
+export default async function EditBatchPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireUser();
   if (!can(user.role, "manageBatches")) {
     redirect("/forbidden");

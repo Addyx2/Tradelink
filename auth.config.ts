@@ -1,6 +1,6 @@
 import type { NextAuthConfig } from "next-auth";
 
-/** Settings shared with middleware.ts, which runs on the edge and cannot load Prisma. */
+/** Settings shared with proxy.ts, which checks only the session cookie. */
 export const authConfig = {
   session: {
     strategy: "jwt",

@@ -40,7 +40,7 @@ For developers:
 
 - Pages and server actions call `requireRole(roleAccess.x)`. API routes use `withRole(roleAccess.x, handler)`. Both are in `lib/auth.ts`.
 - Every query for trade data must include a filter from `lib/access.ts`, such as `batchScope(user)`.
-- `middleware.ts` keeps signed-out visitors off all routes except its `PUBLIC_PATHS`.
+- `proxy.ts` keeps signed-out visitors off all routes except its `PUBLIC_PATHS`.
 - The session cookie only identifies the user. Role, organization and access are read from the database on each request, so changes apply at once.
 
 ## Current architecture

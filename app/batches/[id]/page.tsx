@@ -20,7 +20,8 @@ import { getBatchWorkspace } from "@/lib/workflow/views";
 const checkOptions: Array<[string, string]> = [["", "Not checked"], ["yes", "Yes"], ["no", "No"]];
 const checkValue = (value: boolean | null) => (value === null ? "" : value ? "yes" : "no");
 
-export default async function BatchPage({ params }: { params: { id: string } }) {
+export default async function BatchPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireRole(roleAccess.batches);
   const workspace = await getBatchWorkspace(user, params.id);
   if (!workspace) {

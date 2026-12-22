@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import { useServerForm } from "@/components/use-server-form";
 
 export interface AuthFormState {
   error?: string;
@@ -9,9 +9,7 @@ export interface AuthFormState {
 
 export const inputClassName = "mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950";
 
-export function SubmitButton({ children }: { children: ReactNode }) {
-  const { pending } = useFormStatus();
-
+export function SubmitButton({ pending, children }: { pending: boolean; children: ReactNode }) {
   return (
     <button
       type="submit"
@@ -33,13 +31,13 @@ export function AuthForm({
   submitLabel: string;
   children: ReactNode;
 }) {
-  const [state, formAction] = useFormState(action, {});
+  const { state, pending, formProps } = useServerForm(action, {});
 
   return (
-    <form action={formAction} className="card space-y-4 p-6">
+    <form {...formProps} className="card space-y-4 p-6">
       {children}
       {state.error ? <p role="alert" className="text-sm text-rose-700">{state.error}</p> : null}
-      <SubmitButton>{submitLabel}</SubmitButton>
+      <SubmitButton pending={pending}>{submitLabel}</SubmitButton>
     </form>
   );
 }
