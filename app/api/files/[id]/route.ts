@@ -5,7 +5,8 @@ import { withActor } from "@/lib/workflow/http";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request, { params }: { params: { id: string } }) {
+export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   return withActor(request, async (actor) => {
     const file = await findReadableFile(actor, params.id);
     if (!file) {

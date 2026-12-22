@@ -5,7 +5,10 @@ import { SectionHeader } from "@/components/section-header";
 import { getSession } from "@/lib/auth";
 import { getSafeRedirectPath } from "@/lib/form";
 
-export default async function SignInPage({ searchParams }: { searchParams: { callbackUrl?: string | string[]; passwordSet?: string } }) {
+export default async function SignInPage(
+  props: { searchParams: Promise<{ callbackUrl?: string | string[]; passwordSet?: string }> }
+) {
+  const searchParams = await props.searchParams;
   const callbackUrl = getSafeRedirectPath([searchParams.callbackUrl].flat()[0]);
 
   if (await getSession()) {

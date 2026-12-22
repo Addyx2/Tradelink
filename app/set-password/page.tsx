@@ -8,7 +8,8 @@ import { getPasswordLinkUser } from "@/lib/password-links";
 // The address contains a one-time token, so never send it to another site.
 export const metadata: Metadata = { title: "Set your password · Tradelink", referrer: "no-referrer" };
 
-export default async function SetPasswordPage({ searchParams }: { searchParams: { token?: string | string[] } }) {
+export default async function SetPasswordPage(props: { searchParams: Promise<{ token?: string | string[] }> }) {
+  const searchParams = await props.searchParams;
   const token = [searchParams.token].flat()[0] ?? "";
   const user = await getPasswordLinkUser(token);
 

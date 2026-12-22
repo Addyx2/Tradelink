@@ -7,7 +7,8 @@ import { roleAccess } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { AUDIT_PAGE_SIZE, listAuditLog } from "@/lib/workflow/views";
 
-export default async function AuditPage({ searchParams }: { searchParams?: { record?: string; page?: string } }) {
+export default async function AuditPage(props: { searchParams?: Promise<{ record?: string; page?: string }> }) {
+  const searchParams = await props.searchParams;
   const user = await requireRole(roleAccess.audit);
   const record = searchParams?.record?.trim().toUpperCase() || undefined;
   const page = Math.min(Math.max(1, Math.floor(Number(searchParams?.page)) || 1), 100_000);
